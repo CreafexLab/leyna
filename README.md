@@ -180,7 +180,14 @@ VERSION=v0.1.0 make npm-dry-run      # stage npm packages, smoke-test Node wrapp
 
 The opt-in live GCP test (`scripts/live-gcp-test.sh`) must be run against a **disposable** GCP project only.
 
-To publish a release to GitHub Releases and npm, push a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) with `NPM_TOKEN` configured in repository secrets, or run `./scripts/npm-stage.sh` and `./scripts/npm-publish.sh` locally after `npm login`.
+Releases are published automatically to GitHub Releases and npm (via **npm Trusted Publishing / OIDC** with provenance — no static `NPM_TOKEN` secret) when pushing a version tag such as `v0.1.0`:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+See [AGENT.md](AGENT.md#releasing-github-releases--npm) for the one-time `npm trust github` setup.
 
 ## License
 

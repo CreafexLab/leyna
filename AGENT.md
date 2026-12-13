@@ -88,12 +88,27 @@ VERSION=v0.1.0 make npm-dry-run   # stage npm packages, smoke-test Node wrapper,
 
 ## Releasing (GitHub Releases + npm)
 
-1. Ensure `main` is green (`make test && make e2e`, plus `VERSION=vX.Y.Z make npm-dry-run`).
-2. Keep `scripts/build.sh`, `scripts/npm-stage.sh`, `scripts/npm-publish.sh` and `npm/leyna/package.json` target platforms aligned (`darwin/arm64`, `darwin/amd64`→`x64`, `linux/arm64`, `linux/amd64`→`x64`).
-3. Tag and push (`git tag vX.Y.Z && git push origin vX.Y.Z`) to trigger `.github/workflows/release.yml` (requires `NPM_TOKEN` repository secret for npm publishing), or publish manually:
+Releases run via `.github/workflows/release.yml` on `v*` tags using **npm Trusted Publishing (OIDC)** with provenance (Node 24 / npm 11+, `id-token: write`, no `NPM_TOKEN` secret).
+
+1. **One-time npm Trusted Publishing setup** (npm requires each package to exist before attaching a trusted publisher):
 
    ```sh
    npm login
-   VERSION=vX.Y.Z ./scripts/npm-stage.sh
-   ./scripts/npm-publish.sh
+   # Reserve/bootstrap the 5 packages once if not yet on npm:
+   VERSION=0.0.0-bootstrap ./scripts/npm-stage.sh
+   ./scripts/npm-publish.sh --tag bootstrap
+
+   # Attach GitHub Actions trusted publishing to all 5 packages:
+   for pkg in leyna leyna-darwin-arm64 leyna-darwin-x64 leyna-linux-arm64 leyna-linux-x64; do
+     npm trust github "$pkg" \
+       --repo CreafexLab/leyna \
+       --file release.yml \
+       --allow-publish \
+       --yes
+   done
    ```
+
+2. **Cutting a release:**
+   - Ensure `main` is green (`make test && make e2e`, plus `VERSION=vX.Y.Z make npm-dry-run`).
+   - Keep `scripts/build.sh`, `scripts/npm-stage.sh`, `scripts/npm-publish.sh` and `npm/leyna/package.json` target platforms aligned (`darwin/arm64`, `darwin/amd64`→`x64`, `linux/arm64`, `linux/amd64`→`x64`).
+   - Tag and push (`git tag vX.Y.Z && git push origin vX.Y.Z`) to trigger `.github/workflows/release.yml`.
