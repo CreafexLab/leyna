@@ -120,10 +120,25 @@ type (
 	}
 )
 
-// sanitized converts any failure to a category-only message.
+// sanitized converts any failure to a fixed, category-only message, so no
+// provider- or input-derived text can reach an agent.
 func sanitized(err error) error {
-	e := errs.Sanitize(err)
-	return errs.New(e.Category, e.Message)
+	c := errs.Sanitize(err).Category
+	msg := map[errs.Category]string{
+		errs.PermissionDenied: "access denied",
+		errs.Unauthenticated:  "the provider identity is not authenticated",
+		errs.NotFound:         "the secret or revision does not exist",
+		errs.NotPublished:     "nothing is published for this environment",
+		errs.Unavailable:      "the provider is unavailable",
+		errs.Usage:            "invalid request",
+		errs.Validation:       "the published bundle failed validation",
+		errs.Trust:            "this project is not trusted",
+		errs.ProdLocked:       "production is denied to agents",
+	}[c]
+	if msg == "" {
+		msg = "request failed"
+	}
+	return errs.New(c, msg)
 }
 
 // ListProjects implements list_projects.
@@ -151,7 +166,7 @@ func (s *Server) ListProjects(context.Context, ListProjectsIn) (ListProjectsOut,
 func (s *Server) ListNames(ctx context.Context, in TargetIn) (ListNamesOut, error) {
 	t, err := s.allowed(in.Project, in.Environment)
 	if err != nil {
-		return ListNamesOut{}, err
+		return ListNamesOut{}, sanitized(err)
 	}
 	snap, err := s.ws.ReadPublished(ctx, t)
 	if err != nil {

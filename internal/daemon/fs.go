@@ -114,7 +114,9 @@ func (d *runtimeDir) read() (data []byte, ok bool, err error) {
 	}
 	defer unix.Close(dfd)
 	fd, err := unix.Openat(dfd, BundleFile, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if errors.Is(err, unix.ENOENT) {
+	if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ELOOP) {
+		// Absent, or a planted symlink: treat as absent so the next atomic
+		// rename replaces the link itself without following it.
 		return nil, false, nil
 	}
 	if err != nil {
