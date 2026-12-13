@@ -217,16 +217,33 @@ gcloud secrets add-iam-policy-binding "${APP}-prod" --project "$PROD_PROJECT" \
 
 ### 2.3 Initialize and trust the repository
 
-From the root of your application repository:
+From the root of your application repository, run `leyna init` interactively:
+
+```sh
+leyna init
+```
+
+The wizard prompts for the application name (defaulting to the current directory name), the
+environment list (default `dev,prod` — you can also add environments such as `staging`, `qa` or
+`local`), each environment's GCP project ID and secret ID, and whether custom environments require
+production confirmation.
+
+Or pass flags directly (for scripting or copy-paste):
 
 ```sh
 # Two-project layout (recommended):
-leyna init --project "$APP" \
-  --project-id "$DEV_PROJECT" \
-  --env-project-id "prod=${PROD_PROJECT}"
+leyna init --app "$APP" \
+  --env "dev=${DEV_PROJECT}" \
+  --env "prod=${PROD_PROJECT}"
+
+# Additional environments or custom secret IDs (NAME=PROJECT or NAME=PROJECT/SECRET):
+# leyna init --app "$APP" \
+#   --env "dev=${DEV_PROJECT}" \
+#   --env "staging=${DEV_PROJECT}" \
+#   --env "prod=${PROD_PROJECT}/my-existing-prod-secret"
 
 # Single-project layout (when DEV_PROJECT == PROD_PROJECT):
-# leyna init --project "$APP" --project-id "$DEV_PROJECT"
+# leyna init --app "$APP" --gcp-project "$DEV_PROJECT"
 ```
 
 This creates `leyna.yaml` (commit it — it contains identifiers only, never secret values):
@@ -235,16 +252,18 @@ This creates `leyna.yaml` (commit it — it contains identifiers only, never sec
 schema: 1
 project: simple-post
 provider: gcp
-settings:
-  projectId: acme-secrets-dev
 environments:
   dev:
+    projectId: acme-secrets-dev
     secret: simple-post-dev
   prod:
-    secret: simple-post-prod
     projectId: acme-secrets
+    secret: simple-post-prod
 required: []
 ```
+
+*(When all environments share one GCP project, `leyna init` hoists `projectId` under `settings:`
+instead of repeating it per environment.)*
 
 `leyna init` then:
 

@@ -133,9 +133,27 @@ func Serve(ctx context.Context, o Options) error {
 	return errs.New(errs.Unavailable, "the UI server stopped unexpectedly")
 }
 
+func defaultUIEnv(ws *core.Workspace, project string) string {
+	if ws != nil && ws.Op != nil && project != "" {
+		if tp, ok := ws.Op.Projects[project]; ok && len(tp.Environments) > 0 {
+			if _, ok := tp.Environments[core.DefaultEnv]; ok {
+				return core.DefaultEnv
+			}
+			envs := sortedEnvs(tp.Environments)
+			for _, name := range envs {
+				if t, err := ws.Resolve(project, name); err == nil && !t.Production {
+					return name
+				}
+			}
+			return envs[0]
+		}
+	}
+	return core.DefaultEnv
+}
+
 func newServer(o Options, addr *net.TCPAddr) *server {
 	if o.Env == "" {
-		o.Env = core.DefaultEnv
+		o.Env = defaultUIEnv(o.Workspace, o.Project)
 	}
 	host := fmt.Sprintf("127.0.0.1:%d", addr.Port)
 	idle := 15 * time.Minute

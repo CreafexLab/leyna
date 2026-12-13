@@ -34,7 +34,7 @@ func (a *app) uiCmd() *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&noBrowser, "no-browser", false, "print the one-time URL instead of opening a browser")
-	c.Flags().StringVar(&env, "env", "dev", "environment to open")
+	c.Flags().StringVar(&env, "env", "", "environment to open (default: dev, or first non-production environment)")
 	return c
 }
 

@@ -156,3 +156,81 @@ func TestCompareReportsDeniedSideAsUnavailable(t *testing.T) {
 		t.Fatalf("entries %+v", res.Entries)
 	}
 }
+
+func TestConfirmTrustWithClassEnforcesProdInvariants(t *testing.T) {
+	t.Setenv("LEYNA_CONFIG_HOME", t.TempDir())
+	op, err := config.LoadOperator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := config.ParseRepo([]byte(`
+schema: 1
+project: web
+provider: gcp
+environments:
+  local:
+    projectId: acme-secrets-dev
+    secret: web-local
+  staging:
+    projectId: acme-secrets-dev
+    secret: web-staging
+  prod:
+    projectId: acme-secrets
+    secret: web-prod
+required: []
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo.Path = "/tmp/leyna.yaml"
+	ws := NewWorkspace(op, repo)
+	p := &term.Scripted{Tty: true, Answers: []string{"y"}}
+	// Even if nonProd attempts to mark prod non-production, prod must stay locked.
+	if err := ws.ConfirmTrustWithClass(p, config.Untrusted, nil, map[string]bool{"local": true, "prod": true}); err != nil {
+		t.Fatalf("ConfirmTrustWithClass: %v", err)
+	}
+	localT, _ := ws.Resolve("web", "local")
+	stagingT, _ := ws.Resolve("web", "staging")
+	prodT, _ := ws.Resolve("web", "prod")
+	if localT.Production {
+		t.Fatal("local should be non-production")
+	}
+	if !stagingT.Production {
+		t.Fatal("unclassified custom env staging must default to production")
+	}
+	if !prodT.Production {
+		t.Fatal("prod must remain production even if passed in nonProd")
+	}
+
+	// Renaming prod to preview pointing at the same resource cannot drop production.
+	renamed, err := config.ParseRepo([]byte(`
+schema: 1
+project: web
+provider: gcp
+environments:
+  local:
+    projectId: acme-secrets-dev
+    secret: web-local
+  preview:
+    projectId: acme-secrets
+    secret: web-prod
+required: []
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed.Path = "/tmp/leyna.yaml"
+	ws2 := NewWorkspace(op, renamed)
+	p2 := &term.Scripted{Tty: true, Answers: []string{"y"}}
+	if err := ws2.ConfirmTrustWithClass(p2, config.Changed, []string{"environments.preview (new)"}, map[string]bool{"preview": true}); err != nil {
+		t.Fatalf("ConfirmTrustWithClass renamed: %v", err)
+	}
+	previewT, _ := ws2.Resolve("web", "preview")
+	if !previewT.Production {
+		t.Fatal("renamed production resource must remain production")
+	}
+	localT2, _ := ws2.Resolve("web", "local")
+	if localT2.Production {
+		t.Fatal("unchanged non-production custom env should stay non-production on re-trust")
+	}
+}

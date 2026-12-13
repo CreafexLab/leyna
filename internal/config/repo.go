@@ -14,7 +14,7 @@ const RepoFileName = "leyna.yaml"
 
 // ProviderSettings holds nonsecret provider identifiers.
 type ProviderSettings struct {
-	ProjectID string `yaml:"projectId"`
+	ProjectID string `yaml:"projectId,omitempty"`
 }
 
 // RepoEnv maps an environment name to a secret ID and, optionally, to a
@@ -31,7 +31,7 @@ type Repo struct {
 	Schema       int                `yaml:"schema"`
 	Project      string             `yaml:"project"`
 	Provider     string             `yaml:"provider"`
-	Settings     ProviderSettings   `yaml:"settings"`
+	Settings     ProviderSettings   `yaml:"settings,omitempty"`
 	Environments map[string]RepoEnv `yaml:"environments"`
 	Required     []string           `yaml:"required"`
 

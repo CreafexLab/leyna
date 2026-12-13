@@ -17,36 +17,110 @@ import (
 	"github.com/creafexlab/leyna/internal/provider"
 )
 
+type envSpec struct {
+	Name      string
+	ProjectID string
+	Secret    string
+}
+
 func (a *app) initCmd() *cobra.Command {
-	var project, projectID, providerName string
-	var envProjects map[string]string
+	var appName, legacyProject string
+	var gcpProject, legacyProjectID string
+	var providerName string
+	var envSpecs []string
 	c := &cobra.Command{
 		Use:   "init",
 		Short: "Create or trust leyna.yaml and verify its mappings (never provisions cloud resources)",
-		Args:  cobra.NoArgs,
+		Long: `Create a new leyna.yaml (interactively or from flags), trust its mapping on
+this machine, and verify reachability of non-production secrets.
+
+Examples:
+  leyna init                                          # interactive setup
+  leyna init --app simple-post --gcp-project acme-sec # dev + prod in one GCP project
+  leyna init --app simple-post \
+    --env dev=acme-secrets-dev \
+    --env staging=acme-secrets-dev \
+    --env prod=acme-secrets                           # custom environments across projects`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			path := a.configPath
-			if path == "" {
-				wd, _ := os.Getwd()
-				if p, err := config.FindRepo(wd); err == nil {
-					path = p
-				} else {
-					if project == "" || projectID == "" {
-						return errs.New(errs.Usage, "no leyna.yaml found").
-							WithHint("create one with: leyna init --project NAME --project-id GCP_PROJECT")
-					}
-					path = filepath.Join(wd, config.RepoFileName)
-					if err := scaffold(path, project, projectID, providerName, envProjects); err != nil {
-						return err
-					}
-					a.notice("Created %s (commit it; it contains identifiers only).", path)
-				}
+			if appName != "" && legacyProject != "" && appName != legacyProject {
+				return errs.New(errs.Usage, "cannot pass both --app and --project with different values")
 			}
-			repo, err := config.LoadRepo(path)
+			if appName == "" {
+				appName = legacyProject
+			}
+			if gcpProject != "" && legacyProjectID != "" && gcpProject != legacyProjectID {
+				return errs.New(errs.Usage, "cannot pass both --gcp-project and --project-id with different values")
+			}
+			if gcpProject == "" {
+				gcpProject = legacyProjectID
+			}
+
+			scaffoldFlagUsed := cmd.Flags().Changed("app") || cmd.Flags().Changed("project") ||
+				cmd.Flags().Changed("gcp-project") || cmd.Flags().Changed("project-id") ||
+				cmd.Flags().Changed("env") || cmd.Flags().Changed("provider")
+
+			op, err := config.LoadOperator()
 			if err != nil {
 				return err
 			}
-			op, err := config.LoadOperator()
+
+			path := a.configPath
+			exists := false
+			if path != "" {
+				if _, err := os.Lstat(path); err == nil {
+					exists = true
+				} else if !os.IsNotExist(err) {
+					return errs.Newf(errs.Config, "cannot read %s", path)
+				}
+			} else {
+				wd, err := os.Getwd()
+				if err != nil {
+					return errs.New(errs.Config, "cannot determine the working directory")
+				}
+				if p, err := config.FindRepo(wd); err == nil {
+					path = p
+					exists = true
+				} else {
+					path = filepath.Join(wd, config.RepoFileName)
+				}
+			}
+
+			if exists && scaffoldFlagUsed {
+				return errs.Newf(errs.Usage, "%s already exists; edit it directly instead of passing init flags", path)
+			}
+
+			nonProd := map[string]bool{}
+			askedClass := map[string]bool{}
+
+			if !exists {
+				if providerName != "gcp" && providerName != "fake" {
+					return errs.Newf(errs.Config, "unsupported provider %q (supported: gcp)", providerName)
+				}
+				specs, err := parseEnvSpecs(envSpecs)
+				if err != nil {
+					return err
+				}
+				if flagsComplete(appName, gcpProject, specs) {
+					if len(specs) == 0 {
+						specs = []envSpec{{Name: "dev"}, {Name: "prod"}}
+					}
+					if err := scaffoldFile(path, appName, providerName, gcpProject, specs); err != nil {
+						return err
+					}
+				} else {
+					if !a.prompt.Interactive() {
+						return errs.New(errs.Usage, "no leyna.yaml found").
+							WithHint("run leyna init in a terminal, or pass flags:\n         leyna init --app NAME --env dev=DEV_GCP_PROJECT --env prod=PROD_GCP_PROJECT")
+					}
+					if err := a.interactiveScaffold(path, op, appName, providerName, gcpProject, specs, nonProd, askedClass); err != nil {
+						return err
+					}
+				}
+				a.notice("Created %s (commit it; it contains identifiers only).", path)
+			}
+
+			repo, err := config.LoadRepo(path)
 			if err != nil {
 				return err
 			}
@@ -56,7 +130,30 @@ func (a *app) initCmd() *cobra.Command {
 				if !a.prompt.Interactive() {
 					return ws.EnsureTrusted(a.prompt)
 				}
-				if err := ws.ConfirmTrust(a.prompt, status, diffs); err != nil {
+				// Ask how to classify any custom environment (not dev, prod, or
+				// production) whose resource is not already trusted/production.
+				for _, env := range repo.EnvNames() {
+					if askedClass[env] || env == core.DefaultEnv || env == "prod" || env == "production" {
+						continue
+					}
+					e := repo.Environments[env]
+					key := config.ResourceKey(repo.Provider, repo.EnvProjectID(env), e.Secret)
+					if op.IsProductionResource(key) {
+						continue
+					}
+					if old, ok := op.Projects[repo.Project].Environments[env]; ok &&
+						config.ResourceKey(repo.Provider, op.Projects[repo.Project].EnvProjectID(env), old.Secret) == key {
+						continue
+					}
+					isProd, err := a.prompt.ConfirmDefaultYes(fmt.Sprintf("Treat %s (%s) as production?", env, key))
+					if err != nil {
+						return err
+					}
+					if !isProd {
+						nonProd[env] = true
+					}
+				}
+				if err := ws.ConfirmTrustWithClass(a.prompt, status, diffs, nonProd); err != nil {
 					return err
 				}
 			} else {
@@ -65,32 +162,317 @@ func (a *app) initCmd() *cobra.Command {
 			return a.verify(cmd.Context(), ws)
 		},
 	}
-	c.Flags().StringVar(&project, "project", "", "project name for a new leyna.yaml")
-	c.Flags().StringVar(&projectID, "project-id", "", "Google Cloud project ID for a new leyna.yaml")
+	c.Flags().StringVar(&appName, "app", "", "application name for a new leyna.yaml (e.g. simple-post)")
+	c.Flags().StringVar(&gcpProject, "gcp-project", "", "default Google Cloud project ID for environments without an explicit project")
+	c.Flags().StringArrayVar(&envSpecs, "env", nil, "environment mapping: NAME, NAME=CLOUD_PROJECT, or NAME=CLOUD_PROJECT/SECRET (repeatable)")
 	c.Flags().StringVar(&providerName, "provider", "gcp", "provider for a new leyna.yaml")
-	c.Flags().StringToStringVar(&envProjects, "env-project-id", nil, "per-environment project for a new leyna.yaml, e.g. prod=my-secrets-prod (repeatable)")
+	c.Flags().StringVar(&legacyProject, "project", "", "alias for --app")
+	c.Flags().StringVar(&legacyProjectID, "project-id", "", "alias for --gcp-project")
+	_ = c.Flags().MarkHidden("project")
+	_ = c.Flags().MarkHidden("project-id")
 	return c
 }
 
-func scaffold(path, project, projectID, prov string, envProjects map[string]string) error {
+func flagsComplete(appName, defaultProjectID string, specs []envSpec) bool {
+	if appName == "" {
+		return false
+	}
+	if len(specs) == 0 {
+		return defaultProjectID != ""
+	}
+	for _, s := range specs {
+		if s.ProjectID == "" && defaultProjectID == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func parseEnvSpecs(raw []string) ([]envSpec, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if len(raw) > 16 {
+		return nil, errs.New(errs.Usage, "at most 16 environments are supported")
+	}
+	seen := map[string]bool{}
+	out := make([]envSpec, 0, len(raw))
+	for _, item := range raw {
+		s, err := parseEnvSpec(item)
+		if err != nil {
+			return nil, err
+		}
+		if seen[s.Name] {
+			return nil, errs.Newf(errs.Usage, "--env: duplicate environment %q", s.Name)
+		}
+		seen[s.Name] = true
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+func parseEnvSpec(raw string) (envSpec, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return envSpec{}, errs.New(errs.Usage, "--env value cannot be empty")
+	}
+	name, rest, hasEq := strings.Cut(raw, "=")
+	name = strings.TrimSpace(name)
+	if !config.ValidEnvName(name) {
+		return envSpec{}, errs.Newf(errs.Usage, "--env: invalid environment name %q (use lowercase letters, digits and '-', starting with a letter)", name)
+	}
+	if !hasEq {
+		return envSpec{Name: name}, nil
+	}
+	rest = strings.TrimSpace(rest)
+	if rest == "" || strings.Contains(rest, "=") {
+		return envSpec{}, errs.Newf(errs.Usage, "--env %q: expected NAME=CLOUD_PROJECT or NAME=CLOUD_PROJECT/SECRET", raw)
+	}
+	pid, sec, hasSlash := strings.Cut(rest, "/")
+	if hasSlash {
+		if sec == "" || strings.Contains(sec, "/") {
+			return envSpec{}, errs.Newf(errs.Usage, "--env %q: expected NAME=CLOUD_PROJECT/SECRET or NAME=/SECRET", raw)
+		}
+		return envSpec{Name: name, ProjectID: strings.TrimSpace(pid), Secret: strings.TrimSpace(sec)}, nil
+	}
+	return envSpec{Name: name, ProjectID: rest}, nil
+}
+
+func parseEnvList(raw string) ([]envSpec, error) {
+	parts := strings.Split(raw, ",")
+	seen := map[string]bool{}
+	var out []envSpec
+	for _, p := range parts {
+		name := strings.TrimSpace(p)
+		if name == "" {
+			continue
+		}
+		if !config.ValidEnvName(name) {
+			return nil, errs.Newf(errs.Usage, "invalid environment name %q (start with a lowercase letter; use lowercase letters, digits and '-' only)", name)
+		}
+		if seen[name] {
+			return nil, errs.Newf(errs.Usage, "duplicate environment %q", name)
+		}
+		seen[name] = true
+		out = append(out, envSpec{Name: name})
+	}
+	if len(out) == 0 {
+		return nil, errs.New(errs.Usage, "enter at least one environment")
+	}
+	if len(out) > 16 {
+		return nil, errs.New(errs.Usage, "at most 16 environments are supported")
+	}
+	return out, nil
+}
+
+func suggestAppName(dir string) string {
+	dir = strings.ToLower(strings.TrimSpace(dir))
+	var b strings.Builder
+	prevDash := false
+	for _, r := range dir {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			prevDash = false
+		case !prevDash && b.Len() > 0:
+			b.WriteByte('-')
+			prevDash = true
+		}
+	}
+	s := strings.Trim(b.String(), "-")
+	if len(s) > 63 {
+		s = strings.TrimRight(s[:63], "-")
+	}
+	if !config.ValidProjectName(s) {
+		return ""
+	}
+	return s
+}
+
+func providerProjectLabel(prov string) string {
+	switch prov {
+	case "gcp":
+		return "GCP project ID"
+	case "fake":
+		return "fake namespace"
+	default:
+		return "cloud project ID"
+	}
+}
+
+func (a *app) interactiveScaffold(path string, op *config.Operator, appName, prov, defaultProjectID string, specs []envSpec, nonProd, askedClass map[string]bool) error {
+	a.notice("Setting up %s", path)
+
+	if appName != "" {
+		if !config.ValidProjectName(appName) {
+			return errs.Newf(errs.Usage, "invalid --app %q: must be lowercase letters, digits and '-', at most 63 characters", appName)
+		}
+	} else {
+		defApp := suggestAppName(filepath.Base(filepath.Dir(path)))
+		for {
+			ans, err := a.prompt.Ask("App name", defApp)
+			if err != nil {
+				return err
+			}
+			if config.ValidProjectName(ans) {
+				appName = ans
+				break
+			}
+			a.notice("  App name must be lowercase letters, digits and '-', at most 63 characters.")
+		}
+	}
+
+	if len(specs) == 0 {
+		for {
+			ans, err := a.prompt.Ask("Environments (comma-separated)", "dev,prod")
+			if err != nil {
+				return err
+			}
+			parsed, err := parseEnvList(ans)
+			if err == nil {
+				specs = parsed
+				break
+			}
+			a.notice("  %s", errs.Sanitize(err).Message)
+		}
+	}
+
+	projLabel := providerProjectLabel(prov)
+	lastProjectID := defaultProjectID
+	seenResources := map[string]string{}
+
+	for i := range specs {
+		env := specs[i].Name
+
+		pid := specs[i].ProjectID
+		if pid != "" {
+			if err := config.ValidateResource(prov, pid, "placeholder"); err != nil {
+				return errs.Newf(errs.Usage, "environment %s: %s", env, errs.Sanitize(err).Message)
+			}
+		} else {
+			for {
+				ans, err := a.prompt.Ask(fmt.Sprintf("  %s — %s", env, projLabel), lastProjectID)
+				if err != nil {
+					return err
+				}
+				if err := config.ValidateResource(prov, ans, "placeholder"); err == nil {
+					pid = ans
+					break
+				} else {
+					a.notice("  %s", errs.Sanitize(err).Message)
+				}
+			}
+		}
+		specs[i].ProjectID = pid
+		lastProjectID = pid
+
+		sec := specs[i].Secret
+		if sec != "" {
+			if err := config.ValidateResource(prov, pid, sec); err != nil {
+				return errs.Newf(errs.Usage, "environment %s: %s", env, errs.Sanitize(err).Message)
+			}
+			if other, dup := seenResources[pid+"/"+sec]; dup {
+				return errs.Newf(errs.Usage, "environments %s and %s map to the same secret", other, env)
+			}
+		} else {
+			defSecret := appName + "-" + env
+			for {
+				ans, err := a.prompt.Ask(fmt.Sprintf("  %s — secret ID", env), defSecret)
+				if err != nil {
+					return err
+				}
+				if err := config.ValidateResource(prov, pid, ans); err != nil {
+					a.notice("  %s", errs.Sanitize(err).Message)
+					continue
+				}
+				if other, dup := seenResources[pid+"/"+ans]; dup {
+					a.notice("  Secret %s/%s is already used by %s; choose another.", pid, ans, other)
+					continue
+				}
+				sec = ans
+				break
+			}
+		}
+		specs[i].Secret = sec
+		seenResources[pid+"/"+sec] = env
+
+		if env != core.DefaultEnv && env != "prod" && env != "production" {
+			key := config.ResourceKey(prov, pid, sec)
+			if !op.IsProductionResource(key) {
+				isProd, err := a.prompt.ConfirmDefaultYes(fmt.Sprintf("  %s — require production confirmation on use?", env))
+				if err != nil {
+					return err
+				}
+				if !isProd {
+					nonProd[env] = true
+				}
+				askedClass[env] = true
+			}
+		}
+	}
+
+	return scaffoldFile(path, appName, prov, defaultProjectID, specs)
+}
+
+func scaffoldYAML(appName, prov, defaultProjectID string, specs []envSpec) (string, error) {
+	if len(specs) == 0 {
+		return "", errs.New(errs.Usage, "at least one environment is required")
+	}
+	resolved := make([]envSpec, len(specs))
+	for i, s := range specs {
+		pid := s.ProjectID
+		if pid == "" {
+			pid = defaultProjectID
+		}
+		sec := s.Secret
+		if sec == "" {
+			sec = appName + "-" + s.Name
+		}
+		resolved[i] = envSpec{Name: s.Name, ProjectID: pid, Secret: sec}
+	}
+
+	topProjectID := defaultProjectID
+	if topProjectID == "" {
+		allSame := true
+		for _, s := range resolved[1:] {
+			if s.ProjectID != resolved[0].ProjectID {
+				allSame = false
+				break
+			}
+		}
+		if allSame {
+			topProjectID = resolved[0].ProjectID
+		}
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "schema: 1\nproject: %s\nprovider: %s\n", appName, prov)
+	if topProjectID != "" {
+		fmt.Fprintf(&b, "settings:\n  projectId: %s\n", topProjectID)
+	}
+	b.WriteString("environments:\n")
+	for _, s := range resolved {
+		fmt.Fprintf(&b, "  %s:\n", s.Name)
+		if s.ProjectID != topProjectID {
+			fmt.Fprintf(&b, "    projectId: %s\n", s.ProjectID)
+		}
+		fmt.Fprintf(&b, "    secret: %s\n", s.Secret)
+	}
+	b.WriteString("required: []\n")
+
+	content := b.String()
+	if _, err := config.ParseRepo([]byte(content)); err != nil {
+		return "", err
+	}
+	return content, nil
+}
+
+func scaffoldFile(path, appName, prov, defaultProjectID string, specs []envSpec) error {
 	if _, err := os.Lstat(path); err == nil {
 		return errs.Newf(errs.Usage, "%s already exists", path)
 	}
-	for env := range envProjects {
-		if env != "dev" && env != "prod" {
-			return errs.Newf(errs.Usage, "--env-project-id: a new leyna.yaml has environments dev and prod, not %q", env)
-		}
-	}
-	envBlock := func(env string) string {
-		s := fmt.Sprintf("  %s:\n    secret: %s-%s\n", env, project, env)
-		if pid := envProjects[env]; pid != "" && pid != projectID {
-			s += fmt.Sprintf("    projectId: %s\n", pid)
-		}
-		return s
-	}
-	content := fmt.Sprintf("schema: 1\nproject: %s\nprovider: %s\nsettings:\n  projectId: %s\nenvironments:\n%s%srequired: []\n",
-		project, prov, projectID, envBlock("dev"), envBlock("prod"))
-	if _, err := config.ParseRepo([]byte(content)); err != nil {
+	content, err := scaffoldYAML(appName, prov, defaultProjectID, specs)
+	if err != nil {
 		return err
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)

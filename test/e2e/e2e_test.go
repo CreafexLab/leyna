@@ -387,3 +387,82 @@ func TestInteractiveTrustProdAndRecovery(t *testing.T) {
 		t.Fatalf("recovered app did not receive the value: %q %s", r.stdout, r.stderr)
 	}
 }
+
+func TestInteractiveInitWizardAndCustomEnvs(t *testing.T) {
+	w := newWorld(t)
+	// Remove pre-created leyna.yaml and trusted project so init runs from scratch.
+	os.Remove(filepath.Join(w.app, "leyna.yaml"))
+	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), []byte("schema: 1\nfake:\n  storeDir: "+w.store+"\n"), 0o600)
+
+	// Provision secrets across two namespaces with custom env names and custom secret ID.
+	w.run(nil, "fake-provision", "--store", w.store, "--project", "ns-dev", "my-svc-local", "my-svc-staging")
+	w.run(nil, "fake-provision", "--store", w.store, "--project", "ns-prod", "custom-prod-secret")
+
+	// Interactive wizard: custom envs local, staging, prod across two namespaces.
+	code, out := w.interact(t, [][2]string{
+		{"App name", "my-svc"},
+		{"Environments (comma-separated)", "local, staging, prod"},
+		{"local — fake namespace", "ns-dev"},
+		{"local — secret ID", ""},
+		{"local — require production confirmation on use?", "n"},
+		{"staging — fake namespace", ""},
+		{"staging — secret ID", ""},
+		{"staging — require production confirmation on use?", "y"},
+		{"prod — fake namespace", "ns-prod"},
+		{"prod — secret ID", "custom-prod-secret"},
+		{"Trust this mapping?", "y"},
+	}, "init", "--provider", "fake")
+	if code != 0 {
+		t.Fatalf("interactive init failed: %d\n%s", code, out)
+	}
+	raw, err := os.ReadFile(filepath.Join(w.app, "leyna.yaml"))
+	if err != nil {
+		t.Fatalf("leyna.yaml not written: %v", err)
+	}
+	if strings.Contains(string(raw), "settings:") {
+		t.Fatalf("expected settings omitted for distinct env projects:\n%s", string(raw))
+	}
+	if !strings.Contains(string(raw), "secret: custom-prod-secret") {
+		t.Fatalf("expected custom secret in leyna.yaml:\n%s", string(raw))
+	}
+
+	// Non-interactive import into local works with --yes (no prod gate).
+	os.WriteFile(filepath.Join(w.app, "local.env"), []byte("FOO=bar\n"), 0o600)
+	if r := w.run(nil, "import", "--env", "local", "--file", "local.env", "--yes"); r.code != 0 {
+		t.Fatalf("local import failed: %d %s", r.code, r.stderr)
+	}
+	// Staging was kept as production, so non-interactive import fails closed even with --yes.
+	if r := w.run(nil, "import", "--env", "staging", "--file", "local.env", "--yes"); r.code != 4 {
+		t.Fatalf("expected prod_locked (4) for staging, got %d %s", r.code, r.stderr)
+	}
+	// Default env ("dev") does not exist; error lists available envs with hint.
+	if r := w.run(nil, "list"); r.code != 2 || !strings.Contains(r.stderr, "local") || !strings.Contains(r.stderr, "--env") {
+		t.Fatalf("expected usage error with available envs, got %d %s", r.code, r.stderr)
+	}
+	// Passing init flags when leyna.yaml already exists fails cleanly.
+	if r := w.run(nil, "init", "--app", "other"); r.code != 2 {
+		t.Fatalf("expected usage error when leyna.yaml exists and flags passed: %d %s", r.code, r.stderr)
+	}
+}
+
+func TestNonInteractiveInitFlags(t *testing.T) {
+	w := newWorld(t)
+	os.Remove(filepath.Join(w.app, "leyna.yaml"))
+	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), []byte("schema: 1\nfake:\n  storeDir: "+w.store+"\n"), 0o600)
+
+	// Non-interactive init creates leyna.yaml cleanly, then stops at trust (exit 3) since no TTY.
+	r := w.run(nil, "init", "--provider", "fake", "--app", "multi-app",
+		"--env", "dev=ns-dev", "--env", "staging=ns-dev", "--env", "prod=ns-prod/special-prod")
+	if r.code != 3 {
+		t.Fatalf("expected trust exit (3) in non-interactive mode, got %d %s", r.code, r.stderr)
+	}
+	raw, err := os.ReadFile(filepath.Join(w.app, "leyna.yaml"))
+	if err != nil {
+		t.Fatalf("leyna.yaml not written: %v", err)
+	}
+	for _, want := range []string{"project: multi-app", "projectId: ns-dev", "projectId: ns-prod", "secret: special-prod", "staging:"} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("expected %q in leyna.yaml:\n%s", want, string(raw))
+		}
+	}
+}

@@ -52,16 +52,17 @@ set, history, restore, diff, the production lock, doctor and an encrypted backup
 
 1. **Provision** the projects, custom roles and empty secrets once (Leyna never creates cloud
    resources): see [docs/gcp-iam.md](docs/gcp-iam.md).
-2. **Map** the repository:
+2. **Map** the repository (interactively, or with flags):
 
    ```sh
-   # Recommended two-project layout (separate dev and prod projects):
-   leyna init --project simple-post --project-id acme-secrets-dev --env-project-id prod=acme-secrets
+   leyna init
+   # or with flags:
+   # leyna init --app simple-post --env dev=acme-secrets-dev --env prod=acme-secrets
    ```
 
-   For a single shared project, omit `--env-project-id`. This writes `leyna.yaml`, shows the
-   mapping, asks you to trust it and checks that the development secret is reachable. Commit
-   `leyna.yaml`; it contains no secrets.
+   This writes `leyna.yaml` (supporting any environment names, e.g. `dev`, `staging`, `prod`),
+   shows the mapping, asks you to trust it and checks that non-production secrets are reachable.
+   Commit `leyna.yaml`; it contains no secrets.
 3. **Load** values:
 
    ```sh

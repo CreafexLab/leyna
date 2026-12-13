@@ -77,6 +77,37 @@ func (t *TTY) Confirm(q string) (bool, error) {
 	return s == "y" || s == "yes", nil
 }
 
+// ConfirmDefaultYes asks a yes/no question that defaults to yes (fail closed).
+func (t *TTY) ConfirmDefaultYes(q string) (bool, error) {
+	s, err := t.line(q + " [Y/n] ")
+	if err != nil {
+		return true, err
+	}
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "n" || s == "no" {
+		return false, nil
+	}
+	return true, nil
+}
+
+// Ask prompts for a single line of text, returning defaultVal when the user
+// enters an empty line.
+func (t *TTY) Ask(q, defaultVal string) (string, error) {
+	p := q + ": "
+	if defaultVal != "" {
+		p = fmt.Sprintf("%s [%s]: ", q, defaultVal)
+	}
+	s, err := t.line(p)
+	if err != nil {
+		return "", err
+	}
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return defaultVal, nil
+	}
+	return s, nil
+}
+
 // ConfirmTyped implements core.Prompter.
 func (t *TTY) ConfirmTyped(q, expected string) error {
 	s, err := t.line(q + ": ")
@@ -138,6 +169,29 @@ func (s *Scripted) next() (string, error) {
 func (s *Scripted) Confirm(string) (bool, error) {
 	a, err := s.next()
 	return a == "y", err
+}
+
+// ConfirmDefaultYes implements fail-closed confirmation for tests.
+func (s *Scripted) ConfirmDefaultYes(string) (bool, error) {
+	a, err := s.next()
+	if err != nil {
+		return true, err
+	}
+	a = strings.ToLower(strings.TrimSpace(a))
+	return a != "n" && a != "no", nil
+}
+
+// Ask returns the next scripted line, falling back to defaultVal on empty.
+func (s *Scripted) Ask(_ string, defaultVal string) (string, error) {
+	a, err := s.next()
+	if err != nil {
+		return "", err
+	}
+	a = strings.TrimSpace(a)
+	if a == "" {
+		return defaultVal, nil
+	}
+	return a, nil
 }
 
 // ConfirmTyped implements core.Prompter.

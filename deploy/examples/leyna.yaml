@@ -6,14 +6,15 @@
 schema: 1
 project: simple-post
 provider: gcp
-settings:
-  projectId: acme-secrets-dev         # default Google Cloud project for the secrets
+# If all environments share one GCP project, you can set settings.projectId
+# instead of repeating projectId per environment.
 environments:
   dev:
+    projectId: acme-secrets-dev
     secret: simple-post-dev
   prod:
+    projectId: acme-secrets
     secret: simple-post-prod
-    projectId: acme-secrets           # optional per-environment project (here: a separate prod project)
 required:
   - DATABASE_URL
   - STRIPE_SECRET_KEY

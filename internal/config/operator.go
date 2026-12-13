@@ -24,7 +24,7 @@ type TrustedEnv struct {
 // is bound to the full provider, cloud project and secret IDs.
 type TrustedProject struct {
 	Provider             string                `yaml:"provider"`
-	ProjectID            string                `yaml:"projectId"`
+	ProjectID            string                `yaml:"projectId,omitempty"`
 	Environments         map[string]TrustedEnv `yaml:"environments"`
 	Required             []string              `yaml:"required,omitempty"`
 	AllowCredentialNames []string              `yaml:"allowCredentialNames,omitempty"`

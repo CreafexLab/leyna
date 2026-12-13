@@ -142,6 +142,14 @@ func (w *Workspace) EnsureTrusted(p Prompter) error {
 
 // ConfirmTrust shows the mapping and records it when confirmed.
 func (w *Workspace) ConfirmTrust(p Prompter, status config.TrustStatus, diffs []string) error {
+	return w.ConfirmTrustWithClass(p, status, diffs, nil)
+}
+
+// ConfirmTrustWithClass shows the mapping and records it when confirmed.
+// nonProd lists custom environment names the operator explicitly classified as
+// non-production; "prod", "production", and any resource already classified as
+// production in the operator store always remain production.
+func (w *Workspace) ConfirmTrustWithClass(p Prompter, status config.TrustStatus, diffs []string, nonProd map[string]bool) error {
 	r := w.Repo
 	var b strings.Builder
 	if status == config.Changed {
@@ -154,19 +162,34 @@ func (w *Workspace) ConfirmTrust(p Prompter, status config.TrustStatus, diffs []
 	for _, env := range r.EnvNames() {
 		e := r.Environments[env]
 		key := config.ResourceKey(r.Provider, r.EnvProjectID(env), e.Secret)
-		isProd := config.DefaultProduction(env) || w.Op.IsProductionResource(key)
-		if old, ok := w.Op.Projects[r.Project].Environments[env]; ok && old.Production &&
-			config.ResourceKey(r.Provider, w.Op.Projects[r.Project].EnvProjectID(env), old.Secret) == key {
+		mustProd := env == "prod" || env == "production" || w.Op.IsProductionResource(key)
+		old, hadOld := w.Op.Projects[r.Project].Environments[env]
+		sameOld := hadOld && config.ResourceKey(r.Provider, w.Op.Projects[r.Project].EnvProjectID(env), old.Secret) == key
+		if sameOld && old.Production {
+			mustProd = true
+		}
+		var isProd bool
+		switch {
+		case mustProd:
 			isProd = true
+		case nonProd[env]:
+			isProd = false
+		case sameOld:
+			isProd = old.Production
+		default:
+			isProd = config.DefaultProduction(env)
 		}
 		prod[env] = isProd
-		class := "development"
+		class := "non-production"
+		if env == DefaultEnv && !isProd {
+			class = "development"
+		}
 		if isProd {
 			class = "PRODUCTION (locked by default)"
 		}
 		fmt.Fprintf(&b, "  %-10s → %s  [%s]\n", env, key, class)
 	}
-	b.WriteString("Only environments named dev are treated as non-production. Trust is bound to these exact resources.")
+	b.WriteString("Trust is bound to these exact resources. Environments marked [PRODUCTION] require confirmation on every use.")
 	p.Notice(b.String())
 	ok, err := p.Confirm("Trust this mapping?")
 	if err != nil {
@@ -200,7 +223,8 @@ func (w *Workspace) Resolve(project, env string) (Target, error) {
 			names = append(names, k)
 		}
 		sort.Strings(names)
-		return Target{}, errs.Newf(errs.Usage, "project %s has no environment %q (available: %s)", project, env, strings.Join(names, ", "))
+		return Target{}, errs.Newf(errs.Usage, "project %s has no environment %q (available: %s)", project, env, strings.Join(names, ", ")).
+			WithHint("pass --env <name> to select one of the available environments")
 	}
 	required := tp.Required
 	if w.Repo != nil && w.Repo.Project == project {
