@@ -50,16 +50,18 @@ set, history, restore, diff, the production lock, doctor and an encrypted backup
 
 ## Using it with Google Secret Manager
 
-1. **Provision** the secrets and roles once (Leyna never creates cloud resources):
-   see [docs/gcp-iam.md](docs/gcp-iam.md).
+1. **Provision** the projects, custom roles and empty secrets once (Leyna never creates cloud
+   resources): see [docs/gcp-iam.md](docs/gcp-iam.md).
 2. **Map** the repository:
 
    ```sh
-   leyna init --project simple-post --project-id simple-post-secrets
+   # Recommended two-project layout (separate dev and prod projects):
+   leyna init --project simple-post --project-id acme-secrets-dev --env-project-id prod=acme-secrets
    ```
 
-   This writes `leyna.yaml`, shows the mapping, asks you to trust it and checks the development
-   secrets are reachable. Commit `leyna.yaml`; it contains no secrets.
+   For a single shared project, omit `--env-project-id`. This writes `leyna.yaml`, shows the
+   mapping, asks you to trust it and checks that the development secret is reachable. Commit
+   `leyna.yaml`; it contains no secrets.
 3. **Load** values:
 
    ```sh
