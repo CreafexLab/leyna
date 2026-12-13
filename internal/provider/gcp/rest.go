@@ -110,7 +110,7 @@ func mapHTTP(op string, code int, body []byte, mutating bool) error {
 			WithHint("refresh them with gcloud auth application-default login, or check the workload identity configuration")
 	case code == 403 || st == "PERMISSION_DENIED":
 		return errs.New(errs.PermissionDenied, "Google Cloud IAM denied the request").
-			WithHint("ask for the documented reader or writer role; for production, obtain a temporary grant (e.g. Google PAM) and retry")
+			WithHint("verify the GCP project ID and Secret Manager API, and ensure you hold the reader or writer role (for production, obtain a temporary grant such as Google PAM)")
 	case code == 404 || st == "NOT_FOUND":
 		return errs.New(errs.NotFound, "the secret or version does not exist").
 			WithHint("provision the secret first; see docs/gcp-iam.md")

@@ -157,7 +157,17 @@ Examples:
 					return err
 				}
 			} else {
-				a.notice("Mapping for %s is already trusted (%s).", repo.Project, op.Path())
+				tp := op.Projects[repo.Project]
+				if !stringSlicesEqual(tp.Required, repo.Required) {
+					tp.Required = append([]string{}, repo.Required...)
+					op.Projects[repo.Project] = tp
+					if err := op.Save(); err != nil {
+						return err
+					}
+					a.notice("Synced required variable list for %s (%s).", repo.Project, op.Path())
+				} else {
+					a.notice("Mapping for %s is already trusted (%s).", repo.Project, op.Path())
+				}
 			}
 			return a.verify(cmd.Context(), ws)
 		},
@@ -171,6 +181,18 @@ Examples:
 	_ = c.Flags().MarkHidden("project")
 	_ = c.Flags().MarkHidden("project-id")
 	return c
+}
+
+func stringSlicesEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func flagsComplete(appName, defaultProjectID string, specs []envSpec) bool {

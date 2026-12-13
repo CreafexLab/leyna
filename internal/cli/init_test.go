@@ -79,9 +79,9 @@ func TestSuggestAppName(t *testing.T) {
 func TestScaffoldYAML(t *testing.T) {
 	t.Run("symmetric per-env projects omits settings", func(t *testing.T) {
 		y, err := scaffoldYAML("leyna-playground", "gcp", "", []envSpec{
-			{Name: "dev", ProjectID: "creafexlab-secrets-dev"},
-			{Name: "staging", ProjectID: "creafexlab-secrets-dev"},
-			{Name: "prod", ProjectID: "creafexlab-secrets", Secret: "custom-prod"},
+			{Name: "dev", ProjectID: "acme-secrets-dev"},
+			{Name: "staging", ProjectID: "acme-secrets-dev"},
+			{Name: "prod", ProjectID: "acme-secrets", Secret: "custom-prod"},
 		})
 		if err != nil {
 			t.Fatalf("scaffoldYAML: %v", err)
@@ -93,9 +93,9 @@ func TestScaffoldYAML(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ParseRepo: %v", err)
 		}
-		if r.EnvProjectID("dev") != "creafexlab-secrets-dev" ||
-			r.EnvProjectID("staging") != "creafexlab-secrets-dev" ||
-			r.EnvProjectID("prod") != "creafexlab-secrets" ||
+		if r.EnvProjectID("dev") != "acme-secrets-dev" ||
+			r.EnvProjectID("staging") != "acme-secrets-dev" ||
+			r.EnvProjectID("prod") != "acme-secrets" ||
 			r.Environments["prod"].Secret != "custom-prod" {
 			t.Fatalf("unexpected parsed repo: %+v", r)
 		}

@@ -1,0 +1,43 @@
+{
+  "name": "leyna",
+  "version": "0.1.0",
+  "description": "One Go binary for versioned app secrets: CLI, local UI, host daemon, shell-free launcher, MCP server and encrypted backups",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CreafexLab/leyna.git"
+  },
+  "homepage": "https://github.com/CreafexLab/leyna#readme",
+  "bugs": {
+    "url": "https://github.com/CreafexLab/leyna/issues"
+  },
+  "keywords": [
+    "secrets",
+    "secret-manager",
+    "env",
+    "dotenv",
+    "gcp",
+    "cli",
+    "mcp",
+    "coolify",
+    "age",
+    "security"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "leyna": "bin/leyna.js"
+  },
+  "files": [
+    "bin/leyna.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "optionalDependencies": {
+    "leyna-darwin-arm64": "0.1.0",
+    "leyna-darwin-x64": "0.1.0",
+    "leyna-linux-arm64": "0.1.0",
+    "leyna-linux-x64": "0.1.0"
+  }
+}
