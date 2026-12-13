@@ -149,13 +149,14 @@ func (w *Workspace) ConfirmTrust(p Prompter, status config.TrustStatus, diffs []
 	} else {
 		fmt.Fprintf(&b, "New Leyna mapping for project %q from %s:\n", r.Project, r.Path)
 	}
-	fmt.Fprintf(&b, "  provider:   %s\n  project ID: %s\n", r.Provider, r.Settings.ProjectID)
+	fmt.Fprintf(&b, "  provider:   %s\n", r.Provider)
 	prod := map[string]bool{}
 	for _, env := range r.EnvNames() {
 		e := r.Environments[env]
-		key := config.ResourceKey(r.Provider, r.Settings.ProjectID, e.Secret)
+		key := config.ResourceKey(r.Provider, r.EnvProjectID(env), e.Secret)
 		isProd := config.DefaultProduction(env) || w.Op.IsProductionResource(key)
-		if old, ok := w.Op.Projects[r.Project].Environments[env]; ok && old.Secret == e.Secret && old.Production {
+		if old, ok := w.Op.Projects[r.Project].Environments[env]; ok && old.Production &&
+			config.ResourceKey(r.Provider, w.Op.Projects[r.Project].EnvProjectID(env), old.Secret) == key {
 			isProd = true
 		}
 		prod[env] = isProd
@@ -205,11 +206,12 @@ func (w *Workspace) Resolve(project, env string) (Target, error) {
 	if w.Repo != nil && w.Repo.Project == project {
 		required = w.Repo.Required
 	}
-	key := config.ResourceKey(tp.Provider, tp.ProjectID, te.Secret)
+	pid := tp.EnvProjectID(env)
+	key := config.ResourceKey(tp.Provider, pid, te.Secret)
 	return Target{
 		Project:    project,
 		Env:        env,
-		Ref:        provider.Ref{Provider: tp.Provider, ProjectID: tp.ProjectID, Secret: te.Secret},
+		Ref:        provider.Ref{Provider: tp.Provider, ProjectID: pid, Secret: te.Secret},
 		Production: te.Production || env == "prod" || env == "production" || w.Op.IsProductionResource(key),
 		Policy:     bundle.Policy{Required: required, AllowCredentialNames: tp.AllowCredentialNames},
 	}, nil

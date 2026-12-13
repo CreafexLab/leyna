@@ -150,11 +150,11 @@ func ValidateResource(provider, projectID, secret string) error {
 	switch provider {
 	case "gcp":
 		if !gcpProjectRE.MatchString(projectID) {
-			return errs.New(errs.Config, "settings.projectId is not a valid Google Cloud project ID")
+			return errs.New(errs.Config, "projectId is not a valid Google Cloud project ID")
 		}
 	case "fake":
 		if !fakeProjectRE.MatchString(projectID) {
-			return errs.New(errs.Config, "settings.projectId is not a valid fake provider namespace")
+			return errs.New(errs.Config, "projectId is not a valid fake provider namespace")
 		}
 	default:
 		return errs.Newf(errs.Config, "unsupported provider %q (supported: gcp)", provider)

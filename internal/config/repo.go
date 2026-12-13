@@ -17,9 +17,12 @@ type ProviderSettings struct {
 	ProjectID string `yaml:"projectId"`
 }
 
-// RepoEnv maps an environment name to a secret ID.
+// RepoEnv maps an environment name to a secret ID and, optionally, to a
+// cloud project other than settings.projectId (for example a separate
+// production project).
 type RepoEnv struct {
-	Secret string `yaml:"secret"`
+	Secret    string `yaml:"secret"`
+	ProjectID string `yaml:"projectId,omitempty"`
 }
 
 // Repo is a parsed leyna.yaml. It is untrusted data: it can only declare
@@ -34,6 +37,14 @@ type Repo struct {
 
 	// Path is where the file was found (not part of the file).
 	Path string `yaml:"-"`
+}
+
+// EnvProjectID returns the effective cloud project of an environment.
+func (r *Repo) EnvProjectID(env string) string {
+	if e, ok := r.Environments[env]; ok && e.ProjectID != "" {
+		return e.ProjectID
+	}
+	return r.Settings.ProjectID
 }
 
 // EnvNames returns the declared environment names, sorted.
@@ -65,17 +76,19 @@ func ParseRepo(data []byte) (*Repo, error) {
 		return nil, errs.Newf(errs.Config, "%s: at most 16 environments are supported", RepoFileName)
 	}
 	seen := map[string]string{}
-	for name, e := range r.Environments {
+	for _, name := range r.EnvNames() {
+		e := r.Environments[name]
 		if !ValidEnvName(name) {
 			return nil, errs.Newf(errs.Config, "%s: environment name %q is invalid", RepoFileName, name)
 		}
-		if err := ValidateResource(r.Provider, r.Settings.ProjectID, e.Secret); err != nil {
+		if err := ValidateResource(r.Provider, r.EnvProjectID(name), e.Secret); err != nil {
 			return nil, errs.Newf(errs.Config, "%s: environment %s: %s", RepoFileName, name, errs.Sanitize(err).Message)
 		}
-		if other, dup := seen[e.Secret]; dup {
+		key := r.EnvProjectID(name) + "/" + e.Secret
+		if other, dup := seen[key]; dup {
 			return nil, errs.Newf(errs.Config, "%s: environments %s and %s map to the same secret", RepoFileName, other, name)
 		}
-		seen[e.Secret] = name
+		seen[key] = name
 	}
 	if len(r.Required) > 1000 {
 		return nil, errs.Newf(errs.Config, "%s: too many required names", RepoFileName)

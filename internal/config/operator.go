@@ -16,6 +16,7 @@ import (
 // TrustedEnv is an operator-confirmed environment mapping.
 type TrustedEnv struct {
 	Secret     string `yaml:"secret"`
+	ProjectID  string `yaml:"projectId,omitempty"` // overrides the project's projectId
 	Production bool   `yaml:"production"`
 }
 
@@ -30,6 +31,14 @@ type TrustedProject struct {
 	Profile              string                `yaml:"profile,omitempty"`
 	TrustedAt            string                `yaml:"trustedAt,omitempty"`
 	Source               string                `yaml:"source,omitempty"`
+}
+
+// EnvProjectID returns the effective cloud project of a trusted environment.
+func (p TrustedProject) EnvProjectID(env string) string {
+	if e, ok := p.Environments[env]; ok && e.ProjectID != "" {
+		return e.ProjectID
+	}
+	return p.ProjectID
 }
 
 // Profile selects how Leyna obtains provider credentials. It never contains
@@ -143,7 +152,7 @@ func (o *Operator) validate() error {
 			if !ValidEnvName(env) {
 				return errs.Newf(errs.Config, "operator configuration: project %s: invalid environment %q", name, env)
 			}
-			if err := ValidateResource(p.Provider, p.ProjectID, e.Secret); err != nil {
+			if err := ValidateResource(p.Provider, p.EnvProjectID(env), e.Secret); err != nil {
 				return errs.Newf(errs.Config, "operator configuration: project %s environment %s: %s", name, env, errs.Sanitize(err).Message)
 			}
 		}
@@ -228,8 +237,8 @@ func ResourceKey(provider, projectID, secret string) string {
 // an environment in leyna.yaml can never drop production handling.
 func (o *Operator) IsProductionResource(key string) bool {
 	for _, p := range o.Projects {
-		for _, e := range p.Environments {
-			if e.Production && ResourceKey(p.Provider, p.ProjectID, e.Secret) == key {
+		for env, e := range p.Environments {
+			if e.Production && ResourceKey(p.Provider, p.EnvProjectID(env), e.Secret) == key {
 				return true
 			}
 		}
@@ -256,15 +265,18 @@ func (o *Operator) CheckTrust(r *Repo) (TrustStatus, []string) {
 	if t.Provider != r.Provider {
 		diffs = append(diffs, "provider")
 	}
-	if t.ProjectID != r.Settings.ProjectID {
-		diffs = append(diffs, "settings.projectId")
-	}
+	// Trust is bound to each environment's effective resource.
 	for name, e := range r.Environments {
 		te, ok := t.Environments[name]
 		if !ok {
 			diffs = append(diffs, "environments."+name+" (new)")
-		} else if te.Secret != e.Secret {
+			continue
+		}
+		if te.Secret != e.Secret {
 			diffs = append(diffs, "environments."+name+".secret")
+		}
+		if t.EnvProjectID(name) != r.EnvProjectID(name) {
+			diffs = append(diffs, "environments."+name+".projectId")
 		}
 	}
 	for name := range t.Environments {
@@ -302,9 +314,14 @@ func (o *Operator) Trust(r *Repo, production map[string]bool) {
 		Source:               r.Path,
 	}
 	for name, e := range r.Environments {
-		key := ResourceKey(r.Provider, r.Settings.ProjectID, e.Secret)
+		pid := r.EnvProjectID(name)
+		key := ResourceKey(r.Provider, pid, e.Secret)
 		prod := production[name] || name == "prod" || name == "production" || o.IsProductionResource(key)
-		t.Environments[name] = TrustedEnv{Secret: e.Secret, Production: prod}
+		te := TrustedEnv{Secret: e.Secret, Production: prod}
+		if pid != r.Settings.ProjectID {
+			te.ProjectID = pid
+		}
+		t.Environments[name] = te
 	}
 	o.Projects[r.Project] = t
 }

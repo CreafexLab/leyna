@@ -19,6 +19,7 @@ import (
 
 func (a *app) initCmd() *cobra.Command {
 	var project, projectID, providerName string
+	var envProjects map[string]string
 	c := &cobra.Command{
 		Use:   "init",
 		Short: "Create or trust leyna.yaml and verify its mappings (never provisions cloud resources)",
@@ -35,7 +36,7 @@ func (a *app) initCmd() *cobra.Command {
 							WithHint("create one with: leyna init --project NAME --project-id GCP_PROJECT")
 					}
 					path = filepath.Join(wd, config.RepoFileName)
-					if err := scaffold(path, project, projectID, providerName); err != nil {
+					if err := scaffold(path, project, projectID, providerName, envProjects); err != nil {
 						return err
 					}
 					a.notice("Created %s (commit it; it contains identifiers only).", path)
@@ -67,25 +68,28 @@ func (a *app) initCmd() *cobra.Command {
 	c.Flags().StringVar(&project, "project", "", "project name for a new leyna.yaml")
 	c.Flags().StringVar(&projectID, "project-id", "", "Google Cloud project ID for a new leyna.yaml")
 	c.Flags().StringVar(&providerName, "provider", "gcp", "provider for a new leyna.yaml")
+	c.Flags().StringToStringVar(&envProjects, "env-project-id", nil, "per-environment project for a new leyna.yaml, e.g. prod=my-secrets-prod (repeatable)")
 	return c
 }
 
-func scaffold(path, project, projectID, prov string) error {
+func scaffold(path, project, projectID, prov string, envProjects map[string]string) error {
 	if _, err := os.Lstat(path); err == nil {
 		return errs.Newf(errs.Usage, "%s already exists", path)
 	}
-	content := fmt.Sprintf(`schema: 1
-project: %s
-provider: %s
-settings:
-  projectId: %s
-environments:
-  dev:
-    secret: %s-dev
-  prod:
-    secret: %s-prod
-required: []
-`, project, prov, projectID, project, project)
+	for env := range envProjects {
+		if env != "dev" && env != "prod" {
+			return errs.Newf(errs.Usage, "--env-project-id: a new leyna.yaml has environments dev and prod, not %q", env)
+		}
+	}
+	envBlock := func(env string) string {
+		s := fmt.Sprintf("  %s:\n    secret: %s-%s\n", env, project, env)
+		if pid := envProjects[env]; pid != "" && pid != projectID {
+			s += fmt.Sprintf("    projectId: %s\n", pid)
+		}
+		return s
+	}
+	content := fmt.Sprintf("schema: 1\nproject: %s\nprovider: %s\nsettings:\n  projectId: %s\nenvironments:\n%s%srequired: []\n",
+		project, prov, projectID, envBlock("dev"), envBlock("prod"))
 	if _, err := config.ParseRepo([]byte(content)); err != nil {
 		return err
 	}

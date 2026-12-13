@@ -5,7 +5,24 @@ roles once; after that, people and hosts need only the narrow permissions below.
 
 ## Layout
 
-One secret per application environment, in a project dedicated to secrets if you can:
+Recommended: two projects dedicated to secrets and shared by all applications. One holds the
+development secrets and is open to developers and Codex. The other holds production secrets, with
+strict permissions, audit logging and temporary grants. Nobody gets project-wide roles in either
+project except an emergency admin group; all grants are per secret.
+
+```yaml
+# leyna.yaml
+settings: {projectId: acme-secrets-dev}       # default project
+environments:
+  dev:  {secret: simple-post-dev}
+  prod: {secret: simple-post-prod, projectId: acme-secrets}
+```
+
+Trust and production classification are bound to each environment's full resource (provider,
+project and secret). Moving an environment to another project is a mapping change that must be
+trusted again.
+
+One secret per application environment:
 
 | Secret | Holds | Who reads | Who publishes |
 | --- | --- | --- | --- |

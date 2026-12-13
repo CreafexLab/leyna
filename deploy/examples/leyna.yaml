@@ -7,12 +7,13 @@ schema: 1
 project: simple-post
 provider: gcp
 settings:
-  projectId: simple-post-secrets      # Google Cloud project that holds the secrets
+  projectId: acme-secrets-dev         # default Google Cloud project for the secrets
 environments:
   dev:
     secret: simple-post-dev
   prod:
     secret: simple-post-prod
+    projectId: acme-secrets           # optional per-environment project (here: a separate prod project)
 required:
   - DATABASE_URL
   - STRIPE_SECRET_KEY

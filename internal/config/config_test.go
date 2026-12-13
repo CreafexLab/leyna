@@ -200,3 +200,58 @@ func TestOperatorConfigPermissions(t *testing.T) {
 		t.Errorf("saved with mode %v", fi.Mode().Perm())
 	}
 }
+
+func TestPerEnvironmentProjects(t *testing.T) {
+	src := `schema: 1
+project: app
+provider: gcp
+settings: {projectId: acme-secrets-dev}
+environments:
+  dev:  {secret: app}
+  prod: {secret: app, projectId: acme-secrets}
+`
+	r, err := ParseRepo([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.EnvProjectID("dev") != "acme-secrets-dev" || r.EnvProjectID("prod") != "acme-secrets" {
+		t.Fatalf("effective projects: %s %s", r.EnvProjectID("dev"), r.EnvProjectID("prod"))
+	}
+	// Same project and secret twice is still refused.
+	if _, err := ParseRepo([]byte(strings.Replace(src, ", projectId: acme-secrets}", "}", 1))); err == nil {
+		t.Fatal("duplicate resource accepted")
+	}
+	if _, err := ParseRepo([]byte(strings.Replace(src, "projectId: acme-secrets}", "projectId: Not_Valid}", 1))); err == nil {
+		t.Fatal("invalid per-environment project accepted")
+	}
+
+	o := &Operator{Schema: 1}
+	o.Trust(r, map[string]bool{"prod": true})
+	tp := o.Projects["app"]
+	if tp.Environments["prod"].ProjectID != "acme-secrets" || tp.Environments["dev"].ProjectID != "" {
+		t.Fatalf("trusted envs: %+v", tp.Environments)
+	}
+	if st, _ := o.CheckTrust(r); st != Trusted {
+		t.Fatal("freshly trusted mapping not trusted")
+	}
+	if !o.IsProductionResource(ResourceKey("gcp", "acme-secrets", "app")) || o.IsProductionResource(ResourceKey("gcp", "acme-secrets-dev", "app")) {
+		t.Fatal("production classification does not follow the effective project")
+	}
+	// Moving prod to another project, or pointing dev at the prod project, is a trust change.
+	moved, _ := ParseRepo([]byte(strings.Replace(src, "projectId: acme-secrets}", "projectId: acme-other}", 1)))
+	if st, diffs := o.CheckTrust(moved); st != Changed || len(diffs) != 1 || diffs[0] != "environments.prod.projectId" {
+		t.Fatalf("moved prod: %s %v", st, diffs)
+	}
+	devToProd, _ := ParseRepo([]byte(strings.Replace(src, "dev:  {secret: app}", "dev:  {secret: app, projectId: acme-secrets}", 1)))
+	if devToProd != nil {
+		t.Fatal("dev and prod on the same resource accepted")
+	}
+	sneaky, _ := ParseRepo([]byte(strings.Replace(strings.Replace(src, "dev:  {secret: app}", "dev:  {secret: app, projectId: acme-secrets}", 1), "prod: {secret: app, projectId: acme-secrets}", "prod: {secret: app2, projectId: acme-secrets}", 1)))
+	if st, _ := o.CheckTrust(sneaky); st != Changed {
+		t.Fatal("repointing dev at the production resource was not a trust change")
+	}
+	o.Trust(sneaky, map[string]bool{})
+	if !o.Projects["app"].Environments["dev"].Production {
+		t.Fatal("dev pointing at a production resource lost production handling")
+	}
+}
