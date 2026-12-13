@@ -1,0 +1,8 @@
+/dist/
+/bin/
+*.age
+.env
+.env.*
+!.env.example
+coverage.out
+/test/report/*.log
