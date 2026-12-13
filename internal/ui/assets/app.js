@@ -22,8 +22,10 @@ const el = (tag, props = {}, ...kids) => {
   for (const c of kids) if (c != null) e.append(c);
   return e;
 };
+const icon = (id) => $(id).content.firstElementChild.cloneNode(true);
+const lockIcon = (open) => icon(open ? "ico-unlock" : "ico-lock");
+
 const label = () => `${S.project}/${S.env}`;
-const envInfo = () => (S.projects.find((p) => p.name === S.project)?.envs || []).find((e) => e.name === S.env);
 
 async function api(method, path, body) {
   if (S.dead) throw new Error("session ended");
@@ -46,11 +48,15 @@ async function api(method, path, body) {
   return j;
 }
 
-function notice(text, kind = "") {
+function notice(text, kind = "", extra = null) {
   const n = $("notice");
   n.hidden = !text;
-  n.className = "notice " + kind;
-  n.textContent = text || "";
+  n.className = "notice" + (kind ? " " + kind : "");
+  if (!text) { n.replaceChildren(); return; }
+  const body = el("div", { class: "notice-body" }, el("div", { text }));
+  if (extra) body.append(extra);
+  const close = el("button", { type: "button", class: "btn-icon", "aria-label": "Dismiss", onclick: () => notice("") }, icon("ico-close"));
+  n.replaceChildren(body, close);
 }
 
 function errText(e) {
@@ -101,17 +107,19 @@ function renderProjects() {
 function renderEnvs() {
   const box = $("envs");
   const envs = S.projects.find((p) => p.name === S.project)?.envs || [];
-  box.replaceChildren(...envs.map((e) => el("button", {
-    type: "button", role: "radio", "aria-checked": String(e.name === S.env),
-    class: e.production ? "prod" + (e.name === S.env && S.st && !S.st.locked ? " open" : "") : "",
-    title: e.production ? `${e.name}: production (locked by default)` : e.name,
-    text: e.name,
-    onclick: () => switchEnv(e.name),
-  })));
+  box.replaceChildren(...envs.map((e) => {
+    const isOpen = e.production && e.name === S.env && S.st && !S.st.locked;
+    return el("button", {
+      type: "button", role: "radio", "aria-checked": String(e.name === S.env),
+      class: e.production ? "prod" + (isOpen ? " open" : "") : "",
+      title: e.production ? `${e.name}: production (locked by default)` : e.name,
+      onclick: () => switchEnv(e.name),
+    }, el("span", { text: e.name }), e.production ? lockIcon(isOpen) : null);
+  }));
   for (const c of ["cmp-left", "cmp-right"]) {
     const s = $(c), prev = s.value;
     s.replaceChildren(...envs.map((e) => el("option", { value: e.name, text: e.name + (e.production ? " (prod)" : "") })));
-    s.value = prev || (c === "cmp-left" ? envs[0]?.name : envs[1]?.name || envs[0]?.name);
+    s.value = prev && envs.some((e) => e.name === prev) ? prev : (c === "cmp-left" ? envs[0]?.name : envs[1]?.name || envs[0]?.name);
   }
 }
 
@@ -129,8 +137,9 @@ $("project").addEventListener("change", (ev) => {
   if (hasPending() && !confirm("Discard staged changes for " + label() + "?")) { ev.target.value = S.project; return; }
   clearPending();
   S.project = ev.target.value; S.env = "dev";
-  if (!(S.projects.find((p) => p.name === S.project)?.envs || []).some((e) => e.name === "dev")) {
-    S.env = S.projects.find((p) => p.name === S.project)?.envs[0]?.name || "dev";
+  const envs = S.projects.find((p) => p.name === S.project)?.envs || [];
+  if (!envs.some((e) => e.name === "dev")) {
+    S.env = (envs.find((e) => !e.production) || envs[0])?.name || "dev";
   }
   load();
 });
@@ -138,17 +147,24 @@ $("project").addEventListener("change", (ev) => {
 function renderHead() {
   const st = S.st;
   const h = $("head");
-  if (!st) { h.replaceChildren(el("span", { class: "state state-loading", text: "loading…" })); return; }
-  const parts = [el("span", { class: "state state-" + st.access, text: st.access })];
-  if (st.head?.version) parts.push(" · published revision ", el("code", { text: st.head.version }));
-  else if (st.access === "unpublished") parts.push(" · nothing published yet");
-  parts.push(" · ", el("span", { class: "mono", text: st.resource }));
-  if (st.production && !st.locked) parts.push(" ", el("button", { type: "button", class: "link", text: "lock again", onclick: relock }));
+  if (!st) {
+    h.replaceChildren(el("span", { class: "status-pill status-loading" }, el("span", { class: "status-dot" }), "loading…"));
+    return;
+  }
+  const parts = [
+    el("span", { class: "status-pill status-" + st.access }, el("span", { class: "status-dot" }), st.access),
+  ];
+  if (st.head?.version) parts.push(el("span", { class: "rev-pill", text: "rev " + st.head.version }));
+  else if (st.access === "unpublished") parts.push(el("span", { class: "muted", text: "No revision published yet" }));
+  if (st.resource) parts.push(el("span", { class: "resource-path", text: st.resource }));
+  if (st.production && !st.locked) {
+    parts.push(el("span", { class: "spacer" }), el("button", { type: "button", class: "btn btn-secondary btn-sm", text: "Lock production", onclick: relock }));
+  }
   h.replaceChildren(...parts);
   const prod = !!st.production;
   document.body.classList.toggle("prod", prod);
   $("prod-banner").hidden = !prod;
-  $("prod-banner").textContent = prod ? `PRODUCTION · ${label()} · ${st.locked ? "locked" : "unlocked for reading — every write needs typed confirmation"}` : "";
+  $("prod-banner").textContent = prod ? `PRODUCTION  ·  ${label()}  ·  ${st.locked ? "Locked" : "Unlocked for reading — writes require typed confirmation"}` : "";
   document.title = (prod ? "PROD · " : "") + label() + " · Leyna";
 }
 
@@ -176,7 +192,8 @@ function clearPending() { S.pending.set.clear(); S.pending.unset.clear(); update
 
 function updatePendingUI() {
   const n = S.pending.set.size + S.pending.unset.size;
-  $("pending-count").textContent = n ? `${n} staged change${n > 1 ? "s" : ""} (not published)` : "";
+  $("pending-bar").hidden = !n;
+  $("pending-count").textContent = n ? `${n} staged` : "";
   $("review").disabled = !n; $("discard").disabled = !n;
 }
 
@@ -185,7 +202,9 @@ function renderVars() {
   const locked = !!st.locked;
   $("locked").hidden = !locked;
   $("vars-body").hidden = locked;
+  const countBadge = $("vars-count");
   if (locked) {
+    countBadge.hidden = true;
     $("locked-label").textContent = label();
     $("unlock-expected").textContent = label();
     $("unlock-input").value = "";
@@ -195,6 +214,8 @@ function renderVars() {
   const q = $("search").value.trim().toLowerCase();
   const names = new Map((st.names || []).map((n) => [n.name, n]));
   for (const k of S.pending.set.keys()) if (!names.has(k)) names.set(k, { name: k, present: false, staged: true });
+  countBadge.textContent = String(names.size);
+  countBadge.hidden = !["ok", "unpublished"].includes(st.access);
   const rows = [];
   for (const n of [...names.values()].sort((a, b) => a.name.localeCompare(b.name))) {
     if (q && !n.name.toLowerCase().includes(q)) continue;
@@ -203,7 +224,7 @@ function renderVars() {
   $("rows").replaceChildren(...rows);
   const empty = $("empty");
   empty.hidden = rows.length > 0;
-  empty.textContent = st.access === "ok" || st.access === "unpublished" ? (q ? "No names match." : "No variables yet. Add one or import a file.") : "";
+  empty.textContent = st.access === "ok" || st.access === "unpublished" ? (q ? `No variables match "${$("search").value.trim()}".` : "No variables yet. Add one or import from the Import tab.") : "";
   $("add").disabled = !["ok", "unpublished"].includes(st.access);
   updatePendingUI();
 }
@@ -213,21 +234,43 @@ function row(n) {
   if (n.required) tags.push(el("span", { class: "tag req", text: "required" }));
   if (n.required && !n.present && !n.staged) tags.push(el("span", { class: "tag missing", text: "missing" }));
   if (n.present && n.empty) tags.push(el("span", { class: "tag empty", text: "empty" }));
-  if (n.reserved) tags.push(el("span", { class: "tag reserved", text: "reserved name" }));
-  let pend = "";
+  if (n.reserved) tags.push(el("span", { class: "tag reserved", text: "reserved" }));
+
   const staged = S.pending.set.has(n.name), removed = S.pending.unset.has(n.name);
-  if (removed) pend = el("span", { class: "pend-removed", text: "remove" });
-  else if (staged) pend = el("span", { class: n.present ? "pend-changed" : "pend-added", text: n.present ? "edit" : "add" });
+  let pend = null;
+  let rowCls = "";
+  if (removed) {
+    pend = el("span", { class: "pill pill-removed", text: "remove" });
+    rowCls = "row-removed";
+  } else if (staged) {
+    pend = el("span", { class: n.present ? "pill pill-changed" : "pill pill-added", text: n.present ? "edited" : "added" });
+    rowCls = n.present ? "row-changed" : "row-added";
+  }
+
   const val = el("td", { class: "val", id: "val-" + n.name });
-  if (staged) val.append(el("span", { class: "muted", text: "•••••• (new value staged)" }));
-  else if (n.present) val.append(el("span", { class: "muted", text: "••••••" }));
+  if (staged) val.append(el("span", { class: "val-staged", text: "••••••••  (new value staged)" }));
+  else if (n.present) val.append(el("span", { class: "val-mask", text: "••••••••••••" }));
   else val.append(el("span", { class: "muted", text: "—" }));
-  const acts = el("td", { class: "acts" });
-  if (n.present && !staged && !removed) acts.append(el("button", { type: "button", class: "link", text: "reveal", "aria-label": "Reveal " + n.name, onclick: () => reveal(n.name) }));
-  if (!removed) acts.append(el("button", { type: "button", class: "link", text: "edit", "aria-label": "Edit " + n.name, onclick: () => openEdit(n.name) }));
-  if (staged || removed) acts.append(el("button", { type: "button", class: "link", text: "undo", "aria-label": "Undo change to " + n.name, onclick: () => { S.pending.set.delete(n.name); S.pending.unset.delete(n.name); renderVars(); } }));
-  else if (n.present) acts.append(el("button", { type: "button", class: "link", text: "delete", "aria-label": "Delete " + n.name, onclick: () => { S.pending.unset.add(n.name); renderVars(); } }));
-  return el("tr", { class: removed ? "removed" : "" }, el("td", { class: "name", text: n.name }), el("td", {}, ...tags), val, el("td", {}, pend), acts);
+
+  const acts = el("div", { class: "acts-group" });
+  if (n.present && !staged && !removed) {
+    acts.append(el("button", { type: "button", class: "btn-act", id: "rev-btn-" + n.name, text: "Reveal", "aria-label": "Reveal " + n.name, onclick: () => toggleReveal(n.name) }));
+  }
+  if (!removed) acts.append(el("button", { type: "button", class: "btn-act", text: "Edit", "aria-label": "Edit " + n.name, onclick: () => openEdit(n.name) }));
+  if (staged || removed) acts.append(el("button", { type: "button", class: "btn-act", text: "Undo", "aria-label": "Undo change to " + n.name, onclick: () => { S.pending.set.delete(n.name); S.pending.unset.delete(n.name); renderVars(); } }));
+  else if (n.present) acts.append(el("button", { type: "button", class: "btn-act danger", text: "Delete", "aria-label": "Delete " + n.name, onclick: () => { S.pending.unset.add(n.name); renderVars(); } }));
+
+  return el("tr", { class: rowCls },
+    el("td", { class: "name", text: n.name }),
+    el("td", {}, ...tags),
+    val,
+    el("td", {}, pend),
+    el("td", { class: "acts" }, acts));
+}
+
+function toggleReveal(name) {
+  if (S.revealed.has(name)) { remask(name); return; }
+  reveal(name);
 }
 
 async function reveal(name) {
@@ -235,7 +278,9 @@ async function reveal(name) {
     const r = await api("POST", "/api/reveal", { project: S.project, env: S.env, version: S.st.head.version, name });
     const cell = $("val-" + name);
     if (!cell) return;
-    cell.replaceChildren(el("span", { text: r.value === "" ? "(empty)" : r.value }));
+    cell.replaceChildren(el("span", { class: "val-revealed", text: r.value === "" ? "(empty)" : r.value }));
+    const btn = $("rev-btn-" + name);
+    if (btn) btn.textContent = "Hide";
     clearTimeout(S.revealed.get(name));
     S.revealed.set(name, setTimeout(() => remask(name), (r.maskAfterSeconds || S.revealSeconds) * 1000));
   } catch (e) { notice(errText(e), "bad"); }
@@ -245,7 +290,9 @@ function remask(name) {
   clearTimeout(S.revealed.get(name));
   S.revealed.delete(name);
   const cell = $("val-" + name);
-  if (cell) cell.replaceChildren(el("span", { class: "muted", text: "••••••" }));
+  if (cell) cell.replaceChildren(el("span", { class: "val-mask", text: "••••••••••••" }));
+  const btn = $("rev-btn-" + name);
+  if (btn) btn.textContent = "Reveal";
 }
 function remaskAll() { for (const k of [...S.revealed.keys()]) remask(k); }
 window.addEventListener("blur", remaskAll);
@@ -256,18 +303,18 @@ $("discard").addEventListener("click", () => { clearPending(); renderVars(); });
 $("add").addEventListener("click", () => openEdit(""));
 
 // ---------- edit dialog ----------
-let editing = "";
 function openEdit(name) {
-  editing = name;
   $("edit-title").textContent = name ? "Edit " + name : "Add variable";
   $("edit-name").value = name;
   $("edit-name").readOnly = !!name;
   $("edit-value").value = S.pending.set.get(name) ?? "";
-  $("edit-value").placeholder = name && !S.pending.set.has(name) ? "Enter the new value (the current value is not prefilled)" : "";
+  $("edit-value").placeholder = name && !S.pending.set.has(name) ? "Enter the new value (current value is not prefilled)" : "Paste or type secret value…";
   $("edit-dlg").showModal();
   (name ? $("edit-value") : $("edit-name")).focus();
 }
-$("edit-cancel").addEventListener("click", () => { $("edit-value").value = ""; $("edit-dlg").close(); });
+const closeEdit = () => { $("edit-value").value = ""; $("edit-dlg").close(); };
+$("edit-cancel").addEventListener("click", closeEdit);
+$("edit-x").addEventListener("click", closeEdit);
 $("edit-dlg").addEventListener("close", () => { $("edit-value").value = ""; });
 $("edit-form").addEventListener("submit", (ev) => {
   const name = $("edit-name").value.trim();
@@ -288,13 +335,19 @@ function changeBody(confirmText) {
 
 function renderReview(p, title, goText) {
   const body = $("review-body");
-  const list = (lbl, xs, cls) => xs?.length ? el("div", {}, el("strong", { class: cls, text: `${lbl} (${xs.length})` }), el("ul", { class: "review-list" }, ...xs.map((x) => el("li", { text: x })))) : null;
+  const group = (lbl, xs, cls, prefix) => xs?.length
+    ? el("div", { class: "review-group" },
+        el("span", { class: "pill pill-" + cls, text: `${lbl} (${xs.length})` }),
+        el("div", { class: "review-chips" }, ...xs.map((x) => el("span", { class: "review-chip " + cls, text: prefix + x }))))
+    : null;
   body.replaceChildren(
-    el("div", { class: "review-target" + (p.production ? " prod" : ""), text: `${p.production ? "PRODUCTION  " : ""}${p.target}  →  ${p.resource}` }),
-    el("p", { class: "muted", text: p.base ? `Based on published revision ${p.base}. Values are compared in memory; only names are listed.` : "Initial publication: nothing is published yet." }),
-    list("Added", p.summary.added, "pend-added"), list("Changed", p.summary.changed, "pend-changed"), list("Removed", p.summary.removed, "pend-removed"),
-    el("p", { class: "muted", text: `Unchanged: ${p.summary.unchanged.length}` }),
-    p.report?.missing?.length ? el("p", { class: "pend-removed", text: "Required names still missing (runtime readers will refuse this revision): " + p.report.missing.join(", ") }) : null,
+    el("div", { class: "review-target" + (p.production ? " prod" : ""), text: `${p.production ? "PRODUCTION  ·  " : ""}${p.target}  →  ${p.resource}` }),
+    el("p", { class: "review-meta", text: p.base ? `Based on published revision ${p.base}. Values are compared in memory; only names are shown.` : "Initial publication — nothing is published yet." }),
+    group("Added", p.summary.added, "added", "+ "),
+    group("Changed", p.summary.changed, "changed", "~ "),
+    group("Removed", p.summary.removed, "removed", "- "),
+    el("p", { class: "review-meta", text: `Unchanged: ${p.summary.unchanged.length}` }),
+    p.report?.missing?.length ? el("p", { class: "review-warn", text: "Required names still missing (runtime readers will refuse this revision): " + p.report.missing.join(", ") }) : null,
   );
   $("review-title").textContent = title;
   const typed = p.production || S.mode === "restore";
@@ -302,10 +355,10 @@ function renderReview(p, title, goText) {
   $("review-expected").textContent = p.target;
   $("review-confirm").value = "";
   $("review-go").textContent = goText + " to " + p.target;
-  $("review-go").className = p.production ? "danger" : "primary";
+  $("review-go").className = "btn " + (p.production ? "btn-danger" : "btn-primary");
   $("review-dlg").classList.toggle("prod", !!p.production);
   $("review-go").disabled = p.noop;
-  if (p.noop) body.append(el("p", { text: "No changes: the result equals the published revision." }));
+  if (p.noop) body.append(el("p", { class: "review-meta", text: "No changes: the result matches the currently published revision." }));
   $("review-dlg").showModal();
   (typed ? $("review-confirm") : $("review-go")).focus();
 }
@@ -315,7 +368,9 @@ $("review").addEventListener("click", async () => {
   try { renderReview(await api("POST", "/api/preview", changeBody()), "Review publication", "Publish"); }
   catch (e) { handleWriteError(e); }
 });
-$("review-cancel").addEventListener("click", () => $("review-dlg").close());
+const closeReview = () => $("review-dlg").close();
+$("review-cancel").addEventListener("click", closeReview);
+$("review-x").addEventListener("click", closeReview);
 $("review-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const typed = !$("review-confirm-wrap").hidden;
@@ -339,9 +394,11 @@ $("review-form").addEventListener("submit", async (ev) => {
 
 function handleWriteError(e) {
   if (e.status === 409) {
-    const n = $("notice");
-    notice(errText(e) + "\nYour staged changes are kept in this page.", "bad");
-    n.append(el("div", {}, el("button", { type: "button", class: "primary", text: "Reload and review again", onclick: async () => { await load(); if (S.mode === "publish" && hasPending()) $("review").click(); } })));
+    const reloadBtn = el("div", {}, el("button", {
+      type: "button", class: "btn btn-primary btn-sm", text: "Reload and review again",
+      onclick: async () => { await load(); if (S.mode === "publish" && hasPending()) $("review").click(); },
+    }));
+    notice(errText(e) + "\nYour staged changes are preserved in this page.", "bad", reloadBtn);
     return;
   }
   notice(errText(e), "bad");
@@ -364,28 +421,56 @@ $("cmp-run").addEventListener("click", async () => {
   try {
     const res = await api("GET", `/api/compare?project=${encodeURIComponent(S.project)}&left=${encodeURIComponent(l)}&right=${encodeURIComponent(r)}`);
     const msgs = [];
-    if (res.leftError) msgs.push(`${l} unavailable: ${res.leftError.category}: ${res.leftError.message}`);
-    if (res.rightError) msgs.push(`${r} unavailable: ${res.rightError.category}: ${res.rightError.message}`);
-    if (res.leftVersion || res.rightVersion) msgs.push(`${l} @ ${res.leftVersion || "—"}, ${r} @ ${res.rightVersion || "—"}`);
-    $("cmp-status").textContent = msgs.join(" · ");
-    const human = { same: "same", different: "different", only_left: `only in ${l}`, only_right: `only in ${r}`, inaccessible: "inaccessible" };
-    $("cmp-rows").replaceChildren(...res.entries.map((e) => el("tr", {}, el("td", { class: "name", text: e.name }), el("td", { class: "cmp-" + e.state, text: human[e.state] || e.state }))));
+    if (res.leftError) msgs.push(`${l} unavailable: ${res.leftError.category}`);
+    if (res.rightError) msgs.push(`${r} unavailable: ${res.rightError.category}`);
+    if (res.leftVersion || res.rightVersion) msgs.push(`${l} @ rev ${res.leftVersion || "—"}  ·  ${r} @ rev ${res.rightVersion || "—"}`);
+    $("cmp-status").textContent = msgs.join("  ·  ");
+    const stateMap = {
+      same: ["pill-neutral", "same"],
+      different: ["pill-diff", "different"],
+      only_left: ["pill-only", `only in ${l}`],
+      only_right: ["pill-only", `only in ${r}`],
+      inaccessible: ["pill-bad", "inaccessible"],
+    };
+    const rows = (res.entries || []).map((e) => {
+      const [cls, txt] = stateMap[e.state] || ["pill-neutral", e.state];
+      return el("tr", {}, el("td", { class: "name", text: e.name }), el("td", {}, el("span", { class: "pill " + cls, text: txt })));
+    });
+    $("cmp-rows").replaceChildren(...rows);
+    $("cmp-empty").hidden = rows.length > 0;
+    if (!rows.length) $("cmp-empty").textContent = "No variables in either environment.";
   } catch (e) { $("cmp-status").textContent = ""; notice(errText(e), "bad"); }
 });
 
 // ---------- history ----------
 async function loadHistory(reset) {
   if (reset) { S.histNext = ""; $("hist-rows").replaceChildren(); }
-  if (S.st?.locked) { $("hist-rows").replaceChildren(el("tr", {}, el("td", { colspan: 5, class: "muted", text: "Unlock production to view its history." }))); return; }
+  if (S.st?.locked) {
+    $("hist-rows").replaceChildren(el("tr", {}, el("td", { colspan: 5, class: "empty-state", text: "Unlock production on the Variables tab to view revision history." })));
+    $("hist-footer").hidden = true;
+    return;
+  }
   try {
     const p = await api("GET", `/api/history?project=${encodeURIComponent(S.project)}&env=${encodeURIComponent(S.env)}&cursor=${encodeURIComponent(S.histNext)}`);
-    for (const r of p.revisions || []) {
+    const revs = p.revisions || [];
+    if (reset && !revs.length) {
+      $("hist-rows").replaceChildren(el("tr", {}, el("td", { colspan: 5, class: "empty-state", text: "No revisions yet." })));
+    }
+    for (const r of revs) {
       const acts = el("td", { class: "acts" });
-      if (!r.current && r.state === "enabled") acts.append(el("button", { type: "button", class: "link", text: "preview restore", onclick: () => previewRestore(r.version) }));
-      $("hist-rows").append(el("tr", {}, el("td", { class: "mono", text: r.version }), el("td", { text: new Date(r.created).toLocaleString() }), el("td", { text: r.state }), el("td", { text: r.current ? "current (published)" : "" }), acts));
+      if (!r.current && r.state === "enabled") {
+        acts.append(el("button", { type: "button", class: "btn-act", text: "Preview restore", onclick: () => previewRestore(r.version) }));
+      }
+      const stateCls = r.state === "enabled" ? "pill-neutral" : "pill-bad";
+      $("hist-rows").append(el("tr", {},
+        el("td", {}, el("span", { class: "rev-pill", text: "rev " + r.version })),
+        el("td", { class: "muted", text: new Date(r.created).toLocaleString() }),
+        el("td", {}, el("span", { class: "pill " + stateCls, text: r.state })),
+        el("td", {}, r.current ? el("span", { class: "pill pill-current", text: "current" }) : null),
+        acts));
     }
     S.histNext = p.next || "";
-    $("hist-more").hidden = !S.histNext;
+    $("hist-footer").hidden = !S.histNext;
   } catch (e) { notice(errText(e), "bad"); }
 }
 $("hist-more").addEventListener("click", () => loadHistory(false));
@@ -394,7 +479,7 @@ async function previewRestore(version) {
   S.mode = "restore"; S.restoreVersion = version;
   try {
     const p = await api("POST", "/api/restore/preview", { project: S.project, env: S.env, version, base: S.st.head || { version: "", token: "" } });
-    renderReview(p, `Restore contents of version ${version} as a new revision`, "Restore");
+    renderReview(p, `Restore contents of revision ${version} as a new revision`, "Restore");
   } catch (e) { handleWriteError(e); }
 }
 
@@ -405,7 +490,7 @@ $("imp-parse").addEventListener("click", async () => {
     if ($("imp-mode").value === "replace") for (const n of S.st?.names || []) if (n.present && !(n.name in r.entries)) S.pending.unset.add(n.name);
     for (const [k, v] of Object.entries(r.entries)) { S.pending.set.set(k, v); S.pending.unset.delete(k); }
     $("imp-text").value = "";
-    notice(`Staged ${r.names.length} names from the import. Review the changes on the Variables tab before publishing.`, "ok");
+    notice(`Staged ${r.names.length} variable${r.names.length === 1 ? "" : "s"} from import. Review and publish on the Variables tab.`, "ok");
     showView("vars");
   } catch (e) { notice(errText(e), "bad"); }
 });

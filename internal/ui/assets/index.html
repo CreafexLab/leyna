@@ -11,104 +11,257 @@
 </head>
 <body>
 <div id="prod-banner" class="prod-banner" hidden role="status"></div>
-<header class="bar">
-  <div class="brand" aria-label="Leyna">leyna</div>
-  <label class="field">
-    <span>Project</span>
-    <select id="project" aria-label="Project"></select>
-  </label>
-  <div id="envs" class="envs" role="radiogroup" aria-label="Environment"></div>
-  <div id="head" class="head" aria-live="polite"></div>
-  <div class="spacer"></div>
-  <button id="logout" class="quiet" type="button" title="End this UI session">End session</button>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-left">
+      <div class="brand" aria-label="Leyna">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="6" class="mark-bg"/>
+          <path d="M8.5 6.5v11h7.5" class="mark-fg" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <circle cx="16.5" cy="8" r="1.75" class="mark-dot"/>
+        </svg>
+        <span class="brand-name">Leyna</span>
+      </div>
+      <span class="sep" aria-hidden="true">/</span>
+      <div class="select-wrap">
+        <select id="project" aria-label="Project"></select>
+        <svg class="select-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div id="envs" class="envs" role="radiogroup" aria-label="Environment"></div>
+    </div>
+    <div class="topbar-right">
+      <button id="logout" class="btn btn-ghost" type="button" title="End this UI session">End session</button>
+    </div>
+  </div>
 </header>
 
-<nav class="tabs" role="tablist" aria-label="Views">
-  <button role="tab" id="tab-vars" aria-controls="view-vars" aria-selected="true" data-view="vars">Variables</button>
-  <button role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false" data-view="compare">Compare</button>
-  <button role="tab" id="tab-history" aria-controls="view-history" aria-selected="false" data-view="history">History</button>
-  <button role="tab" id="tab-import" aria-controls="view-import" aria-selected="false" data-view="import">Import</button>
-</nav>
+<div class="shell">
+  <div class="context-bar">
+    <div id="head" class="head" aria-live="polite"></div>
+  </div>
 
-<main>
-  <div id="notice" class="notice" role="alert" hidden></div>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" id="tab-vars" aria-controls="view-vars" aria-selected="true" data-view="vars">
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <span>Variables</span>
+      <span id="vars-count" class="tab-badge" hidden>0</span>
+    </button>
+    <button role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false" data-view="compare">
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M2.5 5.5L5 3l2.5 2.5M11 13V3M8.5 10.5L11 13l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Compare</span>
+    </button>
+    <button role="tab" id="tab-history" aria-controls="view-history" aria-selected="false" data-view="history">
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5v3.2l2.2 1.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>History</span>
+    </button>
+    <button role="tab" id="tab-import" aria-controls="view-import" aria-selected="false" data-view="import">
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7.5M5 7l3 3 3-3M3 11.5v1.5a1 1 0 001 1h8a1 1 0 001-1v-1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Import</span>
+    </button>
+  </nav>
 
-  <section id="view-vars" role="tabpanel" aria-labelledby="tab-vars">
-    <div id="locked" class="locked" hidden>
-      <p><strong id="locked-label"></strong> is production and locked. Reading it requires a temporary cloud grant; Leyna never grants itself permissions.</p>
-      <form id="unlock-form" class="inline">
-        <label>Type <code id="unlock-expected"></code> to unlock for 10 minutes
-          <input id="unlock-input" autocomplete="off" spellcheck="false">
-        </label>
-        <button type="submit" class="danger">Unlock production</button>
-      </form>
-    </div>
-    <div id="vars-body">
-      <div class="toolbar">
-        <input id="search" type="search" placeholder="Filter names  ( / )" aria-label="Filter variables by name" autocomplete="off" spellcheck="false">
-        <button id="add" type="button">Add variable</button>
-        <div class="spacer"></div>
-        <span id="pending-count" class="muted" aria-live="polite"></span>
-        <button id="discard" type="button" class="quiet" disabled>Discard changes</button>
-        <button id="review" type="button" class="primary" disabled>Review &amp; publish…</button>
+  <main>
+    <div id="notice" class="notice" role="alert" hidden></div>
+
+    <section id="view-vars" role="tabpanel" aria-labelledby="tab-vars">
+      <div id="locked" class="locked-card" hidden>
+        <div class="locked-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V7a4 4 0 018 0v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </div>
+        <div class="locked-content">
+          <h3><span id="locked-label"></span> is locked</h3>
+          <p class="muted">Production secrets stay locked by default. Reading requires an active cloud grant; Leyna never grants itself permissions.</p>
+          <form id="unlock-form" class="unlock-form">
+            <label for="unlock-input">Type <code id="unlock-expected"></code> to unlock for 10 minutes</label>
+            <div class="unlock-row">
+              <input id="unlock-input" class="input mono" autocomplete="off" spellcheck="false" placeholder="project/env">
+              <button type="submit" class="btn btn-danger">Unlock production</button>
+            </div>
+          </form>
+        </div>
       </div>
-      <table class="grid" aria-label="Variables">
-        <thead><tr><th scope="col">Name</th><th scope="col">State</th><th scope="col">Value</th><th scope="col">Pending</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-      <p id="empty" class="muted" hidden></p>
-    </div>
-  </section>
 
-  <section id="view-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
-    <div class="toolbar">
-      <label class="field"><span>Left</span><select id="cmp-left"></select></label>
-      <label class="field"><span>Right</span><select id="cmp-right"></select></label>
-      <button id="cmp-run" type="button" class="primary">Compare</button>
-      <span class="muted">Values are compared in memory on this machine; only names and states are shown. Production is fetched only when unlocked.</span>
-    </div>
-    <div id="cmp-status" class="muted"></div>
-    <table class="grid" aria-label="Comparison"><thead><tr><th scope="col">Name</th><th scope="col" id="cmp-head">State</th></tr></thead><tbody id="cmp-rows"></tbody></table>
-  </section>
+      <div id="vars-body" class="card">
+        <div class="card-toolbar">
+          <div class="search-wrap">
+            <svg class="search-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L13.5 13.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <input id="search" class="search-input" type="search" placeholder="Filter variables…" aria-label="Filter variables by name" autocomplete="off" spellcheck="false">
+            <kbd class="kbd" aria-hidden="true">/</kbd>
+          </div>
+          <button id="add" type="button" class="btn btn-secondary">
+            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span>Add variable</span>
+          </button>
+          <div class="spacer"></div>
+          <div id="pending-bar" class="pending-bar" hidden>
+            <span id="pending-count" class="pending-pill" aria-live="polite"></span>
+            <button id="discard" type="button" class="btn btn-ghost" disabled>Discard</button>
+            <button id="review" type="button" class="btn btn-primary" disabled>Review &amp; publish</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="grid" aria-label="Variables">
+            <thead>
+              <tr>
+                <th scope="col" class="col-name">Name</th>
+                <th scope="col" class="col-flags">Flags</th>
+                <th scope="col" class="col-val">Value</th>
+                <th scope="col" class="col-pend">Change</th>
+                <th scope="col" class="col-acts"><span class="sr">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div id="empty" class="empty-state" hidden></div>
+      </div>
+    </section>
 
-  <section id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>
-    <p class="muted">Only the version marked <em>current</em> is published. Other versions may be earlier publications or unpublished candidates. Restoring copies an older revision into a <strong>new</strong> publication.</p>
-    <table class="grid" aria-label="Revisions"><thead><tr><th scope="col">Version</th><th scope="col">Created</th><th scope="col">State</th><th scope="col"></th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody id="hist-rows"></tbody></table>
-    <button id="hist-more" type="button" hidden>Load more</button>
-  </section>
+    <section id="view-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+      <div class="card">
+        <div class="card-toolbar">
+          <label class="field">
+            <span>Left</span>
+            <div class="select-wrap">
+              <select id="cmp-left"></select>
+              <svg class="select-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </label>
+          <span class="cmp-arrow" aria-hidden="true">↔</span>
+          <label class="field">
+            <span>Right</span>
+            <div class="select-wrap">
+              <select id="cmp-right"></select>
+              <svg class="select-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </label>
+          <button id="cmp-run" type="button" class="btn btn-primary">Compare</button>
+          <div class="spacer"></div>
+          <span id="cmp-status" class="cmp-meta"></span>
+        </div>
+        <div class="subbar muted">Values are compared in memory on this machine; only names and states are shown. Production is fetched only when unlocked.</div>
+        <div class="table-wrap">
+          <table class="grid" aria-label="Comparison">
+            <thead><tr><th scope="col">Name</th><th scope="col" id="cmp-head">State</th></tr></thead>
+            <tbody id="cmp-rows"></tbody>
+          </table>
+        </div>
+        <div id="cmp-empty" class="empty-state">Choose two environments and click <strong>Compare</strong>.</div>
+      </div>
+    </section>
 
-  <section id="view-import" role="tabpanel" aria-labelledby="tab-import" hidden>
-    <p class="muted">Paste dotenv or JSON. Nothing is executed or interpolated. Parsed entries become pending changes you review before publishing.</p>
-    <div class="toolbar">
-      <label class="field"><span>Format</span><select id="imp-format"><option value="dotenv">dotenv</option><option value="json">JSON</option></select></label>
-      <label class="field"><span>Mode</span><select id="imp-mode"><option value="merge">merge (keep other names)</option><option value="replace">replace (delete names not in input)</option></select></label>
-      <button id="imp-parse" type="button" class="primary">Add to pending changes</button>
-    </div>
-    <textarea id="imp-text" rows="14" spellcheck="false" autocomplete="off" aria-label="Import text"></textarea>
-  </section>
+    <section id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <div class="card">
+        <div class="subbar muted">Only the version marked <strong>current</strong> is published. Other versions may be earlier publications or unpublished candidates. Restoring publishes an older revision's contents as a <strong>new</strong> version.</div>
+        <div class="table-wrap">
+          <table class="grid" aria-label="Revisions">
+            <thead>
+              <tr>
+                <th scope="col">Version</th>
+                <th scope="col">Created</th>
+                <th scope="col">State</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="col-acts"><span class="sr">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="hist-rows"></tbody>
+          </table>
+        </div>
+        <div id="hist-footer" class="card-footer" hidden>
+          <button id="hist-more" type="button" class="btn btn-secondary">Load more revisions</button>
+        </div>
+      </div>
+    </section>
 
-  <p class="footnote">Saving publishes a cloud revision. This page does not observe deployments: production hosts pick up new revisions on their next poll; check <code>leyna status</code> on the host.</p>
-</main>
+    <section id="view-import" role="tabpanel" aria-labelledby="tab-import" hidden>
+      <div class="card">
+        <div class="card-toolbar">
+          <label class="field">
+            <span>Format</span>
+            <div class="select-wrap">
+              <select id="imp-format">
+                <option value="dotenv">dotenv (.env)</option>
+                <option value="json">JSON object</option>
+              </select>
+              <svg class="select-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </label>
+          <label class="field">
+            <span>Mode</span>
+            <div class="select-wrap">
+              <select id="imp-mode">
+                <option value="merge">Merge (keep existing keys)</option>
+                <option value="replace">Replace (delete missing keys)</option>
+              </select>
+              <svg class="select-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </label>
+          <div class="spacer"></div>
+          <button id="imp-parse" type="button" class="btn btn-primary">Stage imported variables</button>
+        </div>
+        <div class="subbar muted">Paste dotenv or JSON below. Nothing is executed or interpolated. Parsed entries become staged changes that you review before publishing.</div>
+        <div class="import-body">
+          <textarea id="imp-text" class="code-area" rows="13" spellcheck="false" autocomplete="off" aria-label="Import text" placeholder="DATABASE_URL=postgres://...&#10;STRIPE_SECRET_KEY=sk_test_..."></textarea>
+        </div>
+      </div>
+    </section>
 
-<dialog id="edit-dlg" aria-labelledby="edit-title">
+    <footer class="footnote">
+      <span>Publishing creates a new cloud revision. This UI does not observe remote deployments — production hosts pick up updates on their next poll (check <code>leyna status</code> on the host).</span>
+    </footer>
+  </main>
+</div>
+
+<dialog id="edit-dlg" class="modal" aria-labelledby="edit-title">
   <form id="edit-form" method="dialog">
-    <h2 id="edit-title">Edit variable</h2>
-    <label>Name <input id="edit-name" autocomplete="off" spellcheck="false" required pattern="[A-Za-z_][A-Za-z0-9_]*"></label>
-    <label>Value <textarea id="edit-value" rows="6" spellcheck="false" autocomplete="off"></textarea></label>
-    <p class="muted">Multiline values, spaces, quotes, <code>$</code> and <code>=</code> are stored exactly. The value stays in this page's memory until you publish or discard.</p>
-    <div class="actions"><button type="button" id="edit-cancel">Cancel</button><button type="submit" class="primary">Stage change</button></div>
+    <div class="modal-head">
+      <h2 id="edit-title">Edit variable</h2>
+      <button type="button" class="btn-icon" id="edit-x" aria-label="Close">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label for="edit-name">Variable name</label>
+        <input id="edit-name" class="input mono" autocomplete="off" spellcheck="false" required pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="DATABASE_URL">
+      </div>
+      <div class="form-group">
+        <label for="edit-value">Value</label>
+        <textarea id="edit-value" class="code-area" rows="6" spellcheck="false" autocomplete="off"></textarea>
+        <p class="form-hint">Multiline values, spaces, quotes, <code>$</code> and <code>=</code> are stored verbatim. Values stay only in this page's memory until published or discarded.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="edit-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary">Stage change</button>
+    </div>
   </form>
 </dialog>
 
-<dialog id="review-dlg" aria-labelledby="review-title">
+<dialog id="review-dlg" class="modal" aria-labelledby="review-title">
   <form id="review-form" method="dialog">
-    <h2 id="review-title">Review publication</h2>
-    <div id="review-body"></div>
-    <label id="review-confirm-wrap">Type <code id="review-expected"></code> to confirm the destination
-      <input id="review-confirm" autocomplete="off" spellcheck="false">
-    </label>
-    <div class="actions"><button type="button" id="review-cancel">Back</button><button type="submit" id="review-go" class="primary">Publish</button></div>
+    <div class="modal-head">
+      <h2 id="review-title">Review publication</h2>
+      <button type="button" class="btn-icon" id="review-x" aria-label="Close">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div id="review-body" class="review-body"></div>
+      <div id="review-confirm-wrap" class="form-group confirm-box">
+        <label for="review-confirm">Type <code id="review-expected"></code> to confirm destination</label>
+        <input id="review-confirm" class="input mono" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="review-cancel">Back</button>
+      <button type="submit" id="review-go" class="btn btn-primary">Publish</button>
+    </div>
   </form>
 </dialog>
+<template id="ico-lock"><svg class="env-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7.5" width="10" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7.5V5a2.5 2.5 0 015 0v2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></template>
+<template id="ico-unlock"><svg class="env-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7.5" width="10" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7.5V5a2.5 2.5 0 014.8-1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></template>
+<template id="ico-close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></template>
 </body>
 </html>
