@@ -1,5 +1,5 @@
 {
-  "name": "leyna",
+  "name": "@creafexlab/leyna",
   "version": "0.1.0",
   "description": "One Go binary for versioned app secrets: CLI, local UI, host daemon, shell-free launcher, MCP server and encrypted backups",
   "license": "Apache-2.0",

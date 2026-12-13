@@ -47,8 +47,8 @@ stage_platform() {
   cat > "${dir}/README.md" <<EOF
 # ${pkg}
 
-Platform binary package (${go_os}/${npm_cpu}) for [leyna](https://github.com/CreafexLab/leyna).
-Install \`leyna\` instead of installing this package directly.
+Platform binary package (${go_os}/${npm_cpu}) for [@creafexlab/leyna](https://github.com/CreafexLab/leyna).
+Install \`@creafexlab/leyna\` instead of installing this package directly.
 EOF
 
   cat > "${dir}/package.json" <<EOF
@@ -95,7 +95,7 @@ for (const k of Object.keys(pkg.optionalDependencies || {})) {
 }
 fs.writeFileSync(dst, JSON.stringify(pkg, null, 2) + "\n");
 ' npm/leyna/package.json "${MAIN}/package.json" "${NPM_VERSION}"
-echo "staged ${MAIN} (leyna@${NPM_VERSION})"
+echo "staged ${MAIN} (@creafexlab/leyna@${NPM_VERSION})"
 
 # Smoke-test the Node wrapper against the host platform binary in a temp dir.
 HOST_OS="$(uname -s | tr '[:upper:]' '[:lower:]')"

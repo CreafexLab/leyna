@@ -50,11 +50,12 @@ PKGS=(
 
 for pkg in "${PKGS[@]}"; do
   dir="${OUT}/${pkg}"
+  name="$(node -p "require('./${dir}/package.json').name")"
   ver="$(node -p "require('./${dir}/package.json').version")"
-  if [[ "$DRY_RUN" -eq 0 ]] && npm view "${pkg}@${ver}" version >/dev/null 2>&1; then
-    echo "skip ${pkg}@${ver} (already published)"
+  if [[ "$DRY_RUN" -eq 0 ]] && npm view "${name}@${ver}" version >/dev/null 2>&1; then
+    echo "skip ${name}@${ver} (already published)"
     continue
   fi
-  echo "publishing ${pkg}@${ver}..."
+  echo "publishing ${name}@${ver}..."
   ( cd "$dir" && npm publish "${EXTRA_ARGS[@]}" )
 done

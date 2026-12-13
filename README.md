@@ -32,12 +32,12 @@ leyna.yaml (committed in repo)       operator config (local, mode 0600, trusted)
 ### npm (macOS & Linux, arm64 & x64)
 
 ```sh
-npm install -g leyna
+npm install -g @creafexlab/leyna
 # or run without installing globally:
-npx leyna --version
+npx @creafexlab/leyna --version
 ```
 
-The `leyna` npm package distributes prebuilt native Go binaries via `optionalDependencies` (`leyna-darwin-arm64`, `leyna-darwin-x64`, `leyna-linux-arm64`, `leyna-linux-x64`). There are **no `postinstall` scripts** and zero runtime npm dependencies — it works cleanly even with `npm install --ignore-scripts`.
+The `@creafexlab/leyna` npm package installs the `leyna` command and distributes prebuilt native Go binaries via `optionalDependencies` (`leyna-darwin-arm64`, `leyna-darwin-x64`, `leyna-linux-arm64`, `leyna-linux-x64`). There are **no `postinstall` scripts** and zero runtime npm dependencies — it works cleanly even with `npm install --ignore-scripts`.
 
 ### Prebuilt binary (GitHub Releases)
 
