@@ -35,7 +35,6 @@ type BindingStatus struct {
 	FailedRevision string      `json:"failedRevision,omitempty"`
 	LastPoll       time.Time   `json:"lastPoll"`
 	LastChange     time.Time   `json:"lastChange"`
-	DetectDelay    string      `json:"detectDelay,omitempty"`
 	RestartTook    string      `json:"restartTook,omitempty"`
 	Error          *errs.Error `json:"error,omitempty"`
 	HeadPolls      int64       `json:"headPolls"`
@@ -193,10 +192,6 @@ func (w *worker) reconcile(ctx context.Context) error {
 		w.mu.Unlock()
 		_ = w.save()
 	}
-	if w.st.FailedRevision == head.Version {
-		w.setPhase(PhaseHeld, errs.Newf(errs.Validation, "revision %s failed earlier; waiting for a new publication or leyna retry", head.Version))
-		return nil
-	}
 	data, exists, err := w.dir.read()
 	if err != nil {
 		w.setPhase(PhaseError, err)
@@ -205,6 +200,23 @@ func (w *worker) reconcile(ctx context.Context) error {
 	fileDigest := ""
 	if exists {
 		fileDigest = digestOf(data)
+	}
+	if w.st.FailedRevision == head.Version {
+		// A revision provisioned into an empty directory has nothing to roll
+		// back to, so its file stays in place. If the application later comes
+		// up healthy on it (for example it was deployed after the daemon
+		// started), accept it without restarting anything.
+		if exists && w.st.Written == head.Version && fileDigest == w.st.WrittenDigest {
+			pctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			ok := w.rs.Healthy(pctx) == nil
+			cancel()
+			if ok {
+				w.markHealthy(head.Version, fileDigest)
+				return nil
+			}
+		}
+		w.setPhase(PhaseHeld, errs.Newf(errs.Validation, "revision %s failed earlier; waiting for a new publication or leyna retry", head.Version))
+		return nil
 	}
 	// Unchanged binding: metadata poll only, no payload fetch.
 	if exists && w.st.Written == head.Version && fileDigest == w.st.WrittenDigest {
@@ -319,9 +331,6 @@ func (w *worker) markHealthy(version, digest string) {
 	w.st.LastHealthy, w.st.LastHealthyDigest = version, digest
 	w.st.FailedRevision = ""
 	w.st.Pending = nil
-	if !w.status.LastChange.IsZero() {
-		w.status.DetectDelay = ""
-	}
 	w.mu.Unlock()
 	_ = w.save()
 	w.setPhase(PhaseHealthy, nil)

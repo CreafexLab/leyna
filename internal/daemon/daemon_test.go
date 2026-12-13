@@ -429,3 +429,29 @@ func TestStatusSocket(t *testing.T) {
 	cancel()
 	<-done
 }
+
+func TestProvisionBeforeAppExistsRecoversWithoutRestartLoop(t *testing.T) {
+	e := newEnv(t, "app")
+	rs := e.rs["app"]
+	rs.fileOnly = false
+	up := false
+	rs.healthy = func(int) bool { return up }
+	d := e.daemon()
+	ctx := context.Background()
+	v1 := e.publish("app", map[string]string{"DATABASE_URL": "x"})
+	d.ReconcileOnce(ctx)
+	if st := status(d, "app"); st.Phase != PhaseHeld || e.file("app")["DATABASE_URL"] != "x" {
+		t.Fatalf("expected held with the file in place: %+v", st)
+	}
+	n := rs.count()
+	d.ReconcileOnce(ctx)
+	if rs.count() != n {
+		t.Fatal("restarted again while the app is absent")
+	}
+	// The app is deployed later and comes up on the provisioned file.
+	up = true
+	d.ReconcileOnce(ctx)
+	if st := status(d, "app"); st.Phase != PhaseHealthy || st.LastHealthy != v1 || rs.count() != n {
+		t.Fatalf("expected healthy without a restart: %+v restarts=%d", st, rs.count())
+	}
+}

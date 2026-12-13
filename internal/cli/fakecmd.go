@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/creafexlab/leyna/internal/bundle"
 	"github.com/creafexlab/leyna/internal/errs"
 	"github.com/creafexlab/leyna/internal/provider"
 	"github.com/creafexlab/leyna/internal/provider/fake"
@@ -14,7 +15,7 @@ import (
 // fakeCmd provisions and manipulates the file-backed fake provider for the
 // reproducible demo and integration tests. It never touches a real provider.
 func (a *app) fakeCmd() *cobra.Command {
-	var store, project, deny, allow string
+	var store, project, deny, allow, publish, from string
 	c := &cobra.Command{
 		Use:    "fake-provision --store DIR --project NS [SECRET...]",
 		Short:  "Demo/test only: provision empty secrets in the fake provider, or toggle simulated IAM denial",
@@ -45,6 +46,26 @@ func (a *app) fakeCmd() *cobra.Command {
 			if allow != "" {
 				_ = os.Remove(filepath.Join(store, project, allow+".deny"))
 			}
+			// Test double only: publish a JSON bundle straight to the fake
+			// store, bypassing the operator prod gate the real CLI enforces.
+			if publish != "" {
+				data, err := os.ReadFile(from)
+				if err != nil {
+					return errs.New(errs.Usage, "--from must name a readable JSON file")
+				}
+				b, err := bundle.ParseJSON(data, 64*1024)
+				if err != nil {
+					return err
+				}
+				ref := provider.Ref{Provider: "fake", ProjectID: project, Secret: publish}
+				h, err := s.Head(cmd.Context(), ref)
+				if err != nil {
+					return err
+				}
+				if _, err := s.Publish(cmd.Context(), ref, h, b); err != nil {
+					return err
+				}
+			}
 			return nil
 		},
 	}
@@ -52,5 +73,7 @@ func (a *app) fakeCmd() *cobra.Command {
 	c.Flags().StringVar(&project, "project", "", "fake namespace (settings.projectId)")
 	c.Flags().StringVar(&deny, "deny", "", "simulate IAM denial for this secret")
 	c.Flags().StringVar(&allow, "allow", "", "remove simulated IAM denial for this secret")
+	c.Flags().StringVar(&publish, "publish", "", "publish --from FILE (JSON) to this secret (test double, no prod gate)")
+	c.Flags().StringVar(&from, "from", "", "JSON bundle file for --publish")
 	return c
 }
