@@ -1,0 +1,35 @@
+# Operator config: macOS ~/Library/Application Support/leyna/config.yaml,
+# Linux ~/.config/leyna/config.yaml, or $LEYNA_CONFIG_HOME/config.yaml.
+# Must be mode 0600 and owned by you. Leyna writes the projects section when
+# you trust a mapping; the rest is yours.
+schema: 1
+projects:
+  simple-post:
+    provider: gcp
+    projectId: simple-post-secrets
+    environments:
+      dev:  {secret: simple-post-dev,  production: false}
+      prod: {secret: simple-post-prod, production: true}
+    required: [DATABASE_URL, STRIPE_SECRET_KEY]
+    # Credential-routing names (e.g. GOOGLE_APPLICATION_CREDENTIALS) may be
+    # stored only if listed here. Process-control names (PATH, LD_PRELOAD,
+    # NODE_OPTIONS, ...) can never be injected.
+    allowCredentialNames: []
+    profile: default
+profiles:
+  default:
+    credentials: adc            # adc (Application Default Credentials) or gcloud
+  codex:
+    credentials: gcloud         # Codex Cloud OIDC: see docs/codex-cloud.md
+    gcloudPath: /usr/bin/gcloud
+backup:
+  recipients:
+    - age1examplerecipientxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx   # public keys only
+ui:
+  revealSeconds: 20
+  idleMinutes: 15
+mcp:
+  allow:
+    - project: simple-post
+      environments: [dev]
+      # allowProduction: false (default) — production names are never exposed

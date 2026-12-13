@@ -1,0 +1,56 @@
+# /etc/systemd/system/leyna-daemon.service
+# Delivers published Leyna bundles to /run/leyna/<binding>/bundle.json and
+# restarts the bound Coolify applications. /run is tmpfs on systemd hosts,
+# so plaintext never reaches disk and is gone after a reboot.
+[Unit]
+Description=Leyna runtime secret delivery
+Documentation=https://github.com/creafexlab/leyna/blob/main/docs/runbook.md
+Wants=network-online.target
+After=network-online.target
+# Start before Docker so containers find their bundles on boot whenever the
+# provider is reachable. Containers started earlier fail closed (exit 78) and
+# are retried by their restart policy; see docs/coolify.md.
+Before=docker.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/local/bin/leyna daemon --config /etc/leyna/daemon.yaml
+# Off Google Cloud with a reader-only key (see docs/gcp-iam.md#identities):
+#Environment=GOOGLE_APPLICATION_CREDENTIALS=/etc/leyna/gcp-reader.json
+Restart=always
+RestartSec=5s
+# /run/leyna (runtime root, socket) and /var/lib/leyna (non-secret state).
+RuntimeDirectory=leyna
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+StateDirectory=leyna
+StateDirectoryMode=0700
+UMask=0077
+# The daemon runs as root to chown bundle files to each binding's reader group.
+# Everything else is locked down.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER
+ReadWritePaths=/run/leyna /var/lib/leyna
+# Core dumps could contain bundle values.
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

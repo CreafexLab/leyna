@@ -1,0 +1,26 @@
+# /etc/leyna/daemon.yaml — root:root 0600 (or 0644; never group/world writable).
+schema: 1
+pollInterval: 60s                     # 5s..1h; ±10% jitter; backoff on errors
+stateDir: /var/lib/leyna              # non-secret state only (versions, digests)
+socket: /run/leyna/daemon.sock        # status/retry socket, mode 0660
+socketGid: 0                          # group allowed to run `leyna status`
+runtimeRoot: /run/leyna               # must be tmpfs
+providers:
+  gcp:
+    credentials: adc                  # host service account via ADC
+bindings:
+  - id: simple-post
+    provider: gcp
+    settings: {projectId: simple-post-secrets}
+    secret: simple-post-prod
+    required: [DATABASE_URL, STRIPE_SECRET_KEY]
+    directory: /run/leyna/simple-post # mounted read-only at /run/secrets in the app
+    readerGid: 21001                  # unique per binding; give the app --group-add 21001
+    restart:
+      type: coolify-application
+      baseUrl: https://coolify.example.com
+      applicationUuid: replace-with-application-uuid
+      tokenFile: /etc/leyna/coolify.token   # root:root 0600, "<id>|<token>" from Coolify
+      healthUrl: https://simple-post.example.com/health
+      deployTimeout: 10m
+      healthTimeout: 2m

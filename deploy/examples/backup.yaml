@@ -1,0 +1,15 @@
+# /etc/leyna/backup.yaml — root-owned. Used by `leyna backup batch`
+# (deploy/systemd/leyna-backup.{service,timer}).
+schema: 1
+recipients:
+  - age1examplerecipientxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+outDir: /var/backups/leyna
+providers:
+  gcp: {credentials: adc}
+bindings:
+  - id: simple-post-prod
+    project: simple-post
+    environment: prod
+    provider: gcp
+    settings: {projectId: simple-post-secrets}
+    secret: simple-post-prod

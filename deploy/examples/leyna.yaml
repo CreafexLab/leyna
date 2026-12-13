@@ -1,0 +1,18 @@
+# leyna.yaml — committed to the application repository.
+# Leyna treats this file as untrusted input: on first use the operator sees
+# the mapping and trusts it in their own config, and any later change to a
+# mapping must be trusted again. Production handling cannot be removed by
+# editing this file.
+schema: 1
+project: simple-post
+provider: gcp
+settings:
+  projectId: simple-post-secrets      # Google Cloud project that holds the secrets
+environments:
+  dev:
+    secret: simple-post-dev
+  prod:
+    secret: simple-post-prod
+required:
+  - DATABASE_URL
+  - STRIPE_SECRET_KEY

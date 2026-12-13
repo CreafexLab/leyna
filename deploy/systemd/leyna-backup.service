@@ -1,0 +1,18 @@
+# /etc/systemd/system/leyna-backup.service
+# Writes age-encrypted archives of the configured bundles. Archives are
+# ciphertext; copy them off-host (see docs/backup.md).
+[Unit]
+Description=Leyna encrypted backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/leyna backup batch --config /etc/leyna/backup.yaml
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/backups/leyna
+LimitCORE=0
