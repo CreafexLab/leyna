@@ -34,7 +34,9 @@ func setup(t *testing.T) (*mcp.ClientSession, *fake.Store) {
 		s.Publish(context.Background(), ref, h, bundle.MustFromMap(map[string]string{"DATABASE_URL": canary + sec, "EMPTY": ""}))
 	}
 	ws := core.NewWorkspace(op, nil)
-	ws.Open = func(context.Context, *config.Operator, config.TrustedProject) (provider.Manager, error) { return s, nil }
+	ws.Open = func(context.Context, *config.Operator, config.TrustedProject) (provider.Manager, error) {
+		return s, nil
+	}
 	srv := New(ws).MCP()
 	ct, st := mcp.NewInMemoryTransports()
 	ctx := context.Background()

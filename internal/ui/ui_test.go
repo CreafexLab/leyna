@@ -45,7 +45,9 @@ func start(t *testing.T) *harness {
 		s.Publish(context.Background(), ref, h, bundle.MustFromMap(map[string]string{"DATABASE_URL": canary + "-" + sec, "PLAIN": "x"}))
 	}
 	ws := core.NewWorkspace(op, nil)
-	ws.Open = func(context.Context, *config.Operator, config.TrustedProject) (provider.Manager, error) { return s, nil }
+	ws.Open = func(context.Context, *config.Operator, config.TrustedProject) (provider.Manager, error) {
+		return s, nil
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

@@ -24,7 +24,9 @@ func testWS(t *testing.T) (*Workspace, *fake.Store) {
 		s.Create(provider.Ref{Provider: "fake", ProjectID: "ns", Secret: sec})
 	}
 	ws := NewWorkspace(op, nil)
-	ws.Open = func(context.Context, *config.Operator, config.TrustedProject) (provider.Manager, error) { return s, nil }
+	ws.Open = func(context.Context, *config.Operator, config.TrustedProject) (provider.Manager, error) {
+		return s, nil
+	}
 	return ws, s
 }
 

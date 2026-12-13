@@ -122,7 +122,7 @@ func TestImportRunEditCompareRestore(t *testing.T) {
 	w.must(w.run(nil, "check"), "check")
 	l := w.must(w.run(nil, "list", "--json"), "list")
 	var list struct {
-		Version string `json:"version"`
+		Version string                  `json:"version"`
 		Names   []struct{ Name string } `json:"names"`
 	}
 	json.Unmarshal([]byte(l.stdout), &list)
