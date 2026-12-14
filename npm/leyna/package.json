@@ -39,7 +39,7 @@
     "leyna-darwin-x64": "0.1.0",
     "leyna-linux-arm64": "0.1.0",
     "leyna-linux-x64": "0.1.0",
-    "leyna-win32-arm64": "0.1.0",
-    "leyna-win32-x64": "0.1.0"
+    "@creafexlab/leyna-win32-arm64": "0.1.0",
+    "@creafexlab/leyna-win32-x64": "0.1.0"
   }
 }

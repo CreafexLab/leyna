@@ -13,7 +13,7 @@ Leyna ships **one static Go executable** (`cmd/leyna`) containing:
 5. **Stdio MCP server** (`leyna mcp`) — names and metadata only
 6. **`age`-encrypted backup & recovery** (`leyna backup create/inspect/restore/batch`)
 
-The CLI is also distributed on npm as `@creafexlab/leyna` (installing the `leyna` binary) using `optionalDependencies` (`leyna-darwin-arm64`, `leyna-darwin-x64`, `leyna-linux-arm64`, `leyna-linux-x64`, `leyna-win32-arm64`, `leyna-win32-x64`) with **no `postinstall` scripts**. The production host daemon (`internal/daemon`) is Linux/Unix-only; all workstation commands (`init`, `doctor`, `run`, `set`, `import`, `diff`, `history`, `restore`, `ui`, `mcp`, `backup`) work natively on macOS, Linux and Windows.
+The CLI is also distributed on npm as `@creafexlab/leyna` (installing the `leyna` binary) using `optionalDependencies` (`leyna-darwin-arm64`, `leyna-darwin-x64`, `leyna-linux-arm64`, `leyna-linux-x64`, `@creafexlab/leyna-win32-arm64`, `@creafexlab/leyna-win32-x64`) with **no `postinstall` scripts**. The production host daemon (`internal/daemon`) is Linux/Unix-only; all workstation commands (`init`, `doctor`, `run`, `set`, `import`, `diff`, `history`, `restore`, `ui`, `mcp`, `backup`) work natively on macOS, Linux and Windows.
 
 ## Repository layout
 
@@ -99,7 +99,7 @@ Releases run via `.github/workflows/release.yml` on `v*` tags using **npm Truste
    ./scripts/npm-publish.sh --tag bootstrap
 
    # Attach GitHub Actions trusted publishing to all 7 packages:
-   for pkg in @creafexlab/leyna leyna-darwin-arm64 leyna-darwin-x64 leyna-linux-arm64 leyna-linux-x64 leyna-win32-arm64 leyna-win32-x64; do
+   for pkg in @creafexlab/leyna leyna-darwin-arm64 leyna-darwin-x64 leyna-linux-arm64 leyna-linux-x64 @creafexlab/leyna-win32-arm64 @creafexlab/leyna-win32-x64; do
      npm trust github "$pkg" \
        --repo CreafexLab/leyna \
        --file release.yml \

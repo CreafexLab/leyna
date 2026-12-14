@@ -37,7 +37,7 @@ npm install -g @creafexlab/leyna
 npx @creafexlab/leyna --version
 ```
 
-The `@creafexlab/leyna` npm package installs the `leyna` command and distributes prebuilt native Go binaries via `optionalDependencies` (`leyna-darwin-arm64`, `leyna-darwin-x64`, `leyna-linux-arm64`, `leyna-linux-x64`, `leyna-win32-arm64`, `leyna-win32-x64`). There are **no `postinstall` scripts** and zero runtime npm dependencies — it works cleanly even with `npm install --ignore-scripts`. *(The production host daemon is Linux-only; all workstation CLI, web UI, MCP and backup commands run natively on macOS, Linux and Windows.)*
+The `@creafexlab/leyna` npm package installs the `leyna` command and distributes prebuilt native Go binaries via `optionalDependencies` (`leyna-darwin-arm64`, `leyna-darwin-x64`, `leyna-linux-arm64`, `leyna-linux-x64`, `@creafexlab/leyna-win32-arm64`, `@creafexlab/leyna-win32-x64`). There are **no `postinstall` scripts** and zero runtime npm dependencies — it works cleanly even with `npm install --ignore-scripts`. *(The production host daemon is Linux-only; all workstation CLI, web UI, MCP and backup commands run natively on macOS, Linux and Windows.)*
 
 ### Prebuilt binary (GitHub Releases)
 

@@ -8,8 +8,8 @@ const PLATFORMS = {
   "darwin:x64": { pkg: "leyna-darwin-x64", bin: "bin/leyna" },
   "linux:arm64": { pkg: "leyna-linux-arm64", bin: "bin/leyna" },
   "linux:x64": { pkg: "leyna-linux-x64", bin: "bin/leyna" },
-  "win32:arm64": { pkg: "leyna-win32-arm64", bin: "bin/leyna.exe" },
-  "win32:x64": { pkg: "leyna-win32-x64", bin: "bin/leyna.exe" },
+  "win32:arm64": { pkg: "@creafexlab/leyna-win32-arm64", bin: "bin/leyna.exe" },
+  "win32:x64": { pkg: "@creafexlab/leyna-win32-x64", bin: "bin/leyna.exe" },
 };
 
 function resolveBinary() {

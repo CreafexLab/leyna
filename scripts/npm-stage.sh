@@ -39,13 +39,12 @@ mkdir -p "$OUT"
 
 # Stage platform binary packages: Go windows -> npm win32, Go amd64 -> npm x64.
 stage_platform() {
-  local go_os="$1" go_arch="$2" npm_os="$3" npm_cpu="$4"
+  local go_os="$1" go_arch="$2" npm_os="$3" npm_cpu="$4" pkg="$5"
   local ext=""
   if [[ "$go_os" == "windows" ]]; then
     ext=".exe"
   fi
-  local pkg="leyna-${npm_os}-${npm_cpu}"
-  local dir="${OUT}/${pkg}"
+  local dir="${OUT}/leyna-${npm_os}-${npm_cpu}"
   local bin="dist/leyna_${BIN_VERSION}_${go_os}_${go_arch}${ext}"
   local bin_rel="bin/leyna${ext}"
 
@@ -82,12 +81,12 @@ EOF
   echo "staged ${dir} (${pkg}@${NPM_VERSION})"
 }
 
-stage_platform darwin  arm64 darwin arm64
-stage_platform darwin  amd64 darwin x64
-stage_platform linux   arm64 linux  arm64
-stage_platform linux   amd64 linux  x64
-stage_platform windows arm64 win32  arm64
-stage_platform windows amd64 win32  x64
+stage_platform darwin  arm64 darwin arm64 leyna-darwin-arm64
+stage_platform darwin  amd64 darwin x64   leyna-darwin-x64
+stage_platform linux   arm64 linux  arm64 leyna-linux-arm64
+stage_platform linux   amd64 linux  x64   leyna-linux-x64
+stage_platform windows arm64 win32  arm64 @creafexlab/leyna-win32-arm64
+stage_platform windows amd64 win32  x64   @creafexlab/leyna-win32-x64
 
 # Stage the main wrapper package.
 MAIN="${OUT}/leyna"
