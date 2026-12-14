@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -130,6 +131,9 @@ bindings:
 `
 
 func TestDaemonConfig(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("daemon config uses Linux absolute paths and POSIX ownership")
+	}
 	if _, err := LoadDaemon(writeDaemon(t, daemonGood), true); err != nil {
 		t.Fatalf("normative example rejected: %v", err)
 	}
@@ -176,12 +180,16 @@ func TestDaemonConfig(t *testing.T) {
 func TestOperatorConfigPermissions(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.yaml")
-	os.WriteFile(p, []byte("schema: 1\n"), 0o666)
-	os.Chmod(p, 0o666)
-	if _, err := LoadOperatorFile(p); err == nil {
-		t.Error("group/world-writable operator config accepted")
+	if runtime.GOOS != "windows" {
+		os.WriteFile(p, []byte("schema: 1\n"), 0o666)
+		os.Chmod(p, 0o666)
+		if _, err := LoadOperatorFile(p); err == nil {
+			t.Error("group/world-writable operator config accepted")
+		}
+		os.Chmod(p, 0o600)
+	} else {
+		os.WriteFile(p, []byte("schema: 1\n"), 0o600)
 	}
-	os.Chmod(p, 0o600)
 	o, err := LoadOperatorFile(p)
 	if err != nil {
 		t.Fatal(err)
@@ -195,9 +203,11 @@ func TestOperatorConfigPermissions(t *testing.T) {
 	if err != nil || o2.Projects["simple-post"].Environments["dev"].Production || !o2.Projects["simple-post"].Environments["prod"].Production {
 		t.Fatalf("round trip failed: %v %+v", err, o2)
 	}
-	fi, _ := os.Stat(p)
-	if fi.Mode().Perm() != 0o600 {
-		t.Errorf("saved with mode %v", fi.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		fi, _ := os.Stat(p)
+		if fi.Mode().Perm() != 0o600 {
+			t.Errorf("saved with mode %v", fi.Mode().Perm())
+		}
 	}
 }
 

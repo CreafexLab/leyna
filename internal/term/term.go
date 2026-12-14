@@ -19,7 +19,8 @@ import (
 // TTY is a core.Prompter backed by the controlling terminal.
 type TTY struct {
 	once sync.Once
-	tty  *os.File
+	in   *os.File
+	out  *os.File
 	rd   *bufio.Reader
 	// Out receives notices (stderr).
 	Out io.Writer
@@ -35,31 +36,28 @@ func (t *TTY) open() {
 		if t.Disabled || !xterm.IsTerminal(int(os.Stderr.Fd())) {
 			return
 		}
-		f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-		if err != nil {
+		in, out := openConsole()
+		if in == nil || out == nil {
 			return
 		}
-		if !xterm.IsTerminal(int(f.Fd())) {
-			f.Close()
-			return
-		}
-		t.tty = f
-		t.rd = bufio.NewReader(f)
+		t.in = in
+		t.out = out
+		t.rd = bufio.NewReader(in)
 	})
 }
 
 // Interactive implements core.Prompter.
-func (t *TTY) Interactive() bool { t.open(); return t.tty != nil }
+func (t *TTY) Interactive() bool { t.open(); return t.in != nil }
 
 // Notice implements core.Prompter.
 func (t *TTY) Notice(msg string) { fmt.Fprintln(t.Out, msg) }
 
 func (t *TTY) line(prompt string) (string, error) {
 	t.open()
-	if t.tty == nil {
+	if t.in == nil {
 		return "", errs.New(errs.Usage, "confirmation requires an interactive terminal")
 	}
-	fmt.Fprint(t.tty, prompt)
+	fmt.Fprint(t.out, prompt)
 	s, err := t.rd.ReadString('\n')
 	if err != nil {
 		return "", errs.New(errs.Cancelled, "no confirmation received")
@@ -124,12 +122,12 @@ func (t *TTY) ConfirmTyped(q, expected string) error {
 // exactly, except for the terminating newline.
 func (t *TTY) ReadSecret(prompt string) (string, error) {
 	t.open()
-	if t.tty == nil {
+	if t.in == nil {
 		return "", errs.New(errs.Usage, "hidden input requires a terminal").WithHint("use --stdin for automation")
 	}
-	fmt.Fprint(t.tty, prompt)
-	b, err := xterm.ReadPassword(int(t.tty.Fd()))
-	fmt.Fprintln(t.tty)
+	fmt.Fprint(t.out, prompt)
+	b, err := xterm.ReadPassword(int(t.in.Fd()))
+	fmt.Fprintln(t.out)
 	if err != nil {
 		return "", errs.New(errs.Cancelled, "input cancelled")
 	}
@@ -138,8 +136,11 @@ func (t *TTY) ReadSecret(prompt string) (string, error) {
 
 // Close releases the terminal.
 func (t *TTY) Close() {
-	if t.tty != nil {
-		t.tty.Close()
+	if t.in != nil {
+		t.in.Close()
+	}
+	if t.out != nil && t.out != t.in {
+		t.out.Close()
 	}
 }
 

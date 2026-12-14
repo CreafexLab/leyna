@@ -1,3 +1,5 @@
+//go:build unix
+
 // Package daemon implements the Linux host daemon. It polls published
 // metadata for each configured binding, writes the validated bundle
 // atomically into a private memory-backed runtime directory, restarts only

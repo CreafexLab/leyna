@@ -151,8 +151,8 @@ func LoadIdentities(path string) ([]age.Identity, error) {
 	if err != nil {
 		return nil, errs.New(errs.Usage, "cannot read the identity file")
 	}
-	if fi.Mode().Perm()&0o077 != 0 {
-		return nil, errs.New(errs.Usage, "the identity file is readable by group or others").WithHint("chmod 600 the identity file")
+	if err := checkIdentityPerm(fi); err != nil {
+		return nil, err
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

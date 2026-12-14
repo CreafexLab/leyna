@@ -17,6 +17,7 @@ import (
 	"github.com/creafexlab/leyna/internal/config"
 	"github.com/creafexlab/leyna/internal/core"
 	"github.com/creafexlab/leyna/internal/errs"
+	"github.com/creafexlab/leyna/internal/runner"
 	"github.com/creafexlab/leyna/internal/term"
 )
 
@@ -45,6 +46,10 @@ func Main(args []string) int {
 	err := root.ExecuteContext(ctx)
 	if err == nil {
 		return 0
+	}
+	var ce *runner.ExitError
+	if errors.As(err, &ce) {
+		return ce.Code
 	}
 	return a.fail(err)
 }

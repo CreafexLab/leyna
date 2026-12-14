@@ -179,6 +179,8 @@ func openBrowser(ws *core.Workspace, url string) error {
 		cmd = exec.Command(ws.Op.UI.Browser, url)
 	} else if runtime.GOOS == "darwin" {
 		cmd = exec.Command("open", url)
+	} else if runtime.GOOS == "windows" {
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
 	} else {
 		cmd = exec.Command("xdg-open", url)
 	}

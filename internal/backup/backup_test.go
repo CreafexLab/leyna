@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -37,9 +38,11 @@ func TestRoundTripAndCiphertextHasNoPlaintext(t *testing.T) {
 	if bytes.Contains(data, []byte(canary)) || bytes.Contains(data, []byte("DATABASE_URL")) {
 		t.Fatal("ciphertext contains plaintext")
 	}
-	fi, _ := os.Stat(out)
-	if fi.Mode().Perm() != 0o600 {
-		t.Errorf("archive mode %v", fi.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		fi, _ := os.Stat(out)
+		if fi.Mode().Perm() != 0o600 {
+			t.Errorf("archive mode %v", fi.Mode().Perm())
+		}
 	}
 	m, got, ver, err := Read(out, []age.Identity{id})
 	if err != nil {
@@ -103,6 +106,9 @@ func TestRecipientsRejectPrivateKeys(t *testing.T) {
 }
 
 func TestIdentityFilePermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX 0600 mode bits do not apply on Windows")
+	}
 	id, _ := age.GenerateX25519Identity()
 	p := filepath.Join(t.TempDir(), "id.txt")
 	os.WriteFile(p, []byte(id.String()+"\n"), 0o644)

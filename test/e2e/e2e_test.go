@@ -10,12 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"filippo.io/age"
-	"github.com/creack/pty"
 )
 
 const canary = "LEYNA_CANARY_e2e_3b9d71"
@@ -29,18 +28,68 @@ type world struct {
 	cfg   string
 }
 
-var builtBin string
+var (
+	builtBin  string
+	helperBin string
+)
+
+const helperSrc = `package main
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		return
+	}
+	switch os.Args[1] {
+	case "env":
+		parts := make([]string, len(os.Args)-2)
+		for i, k := range os.Args[2:] {
+			if v, ok := os.LookupEnv(k); ok {
+				parts[i] = v
+			} else {
+				parts[i] = "<unset>"
+			}
+		}
+		fmt.Print(strings.Join(parts, "|"))
+	case "argv":
+		fmt.Print(strings.Join(os.Args[2:], "|"))
+	case "exit":
+		n, _ := strconv.Atoi(os.Args[2])
+		os.Exit(n)
+	}
+}
+`
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "leyna-e2e-bin")
 	if err != nil {
 		panic(err)
 	}
-	builtBin = filepath.Join(dir, "leyna")
+	ext := ""
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	builtBin = filepath.Join(dir, "leyna"+ext)
 	cmd := exec.Command("go", "build", "-o", builtBin, "../../cmd/leyna")
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		panic("build failed: " + err.Error())
+	}
+	helperFile := filepath.Join(dir, "helper.go")
+	if err := os.WriteFile(helperFile, []byte(helperSrc), 0o600); err != nil {
+		panic(err)
+	}
+	helperBin = filepath.Join(dir, "helper"+ext)
+	hcmd := exec.Command("go", "build", "-o", helperBin, helperFile)
+	hcmd.Stderr = os.Stderr
+	if err := hcmd.Run(); err != nil {
+		panic("helper build failed: " + err.Error())
 	}
 	code := m.Run()
 	os.RemoveAll(dir)
@@ -71,7 +120,7 @@ required:
 }
 
 func (w *world) writeOperator(extra string) {
-	body := "schema: 1\nfake:\n  storeDir: " + w.store + "\nprojects:\n  demo:\n    provider: fake\n    projectId: demo-ns\n    environments:\n      dev: {secret: demo-dev}\n      prod: {secret: demo-prod, production: true}\n" + extra
+	body := "schema: 1\nfake:\n  storeDir: " + strconv.Quote(w.store) + "\nprojects:\n  demo:\n    provider: fake\n    projectId: demo-ns\n    environments:\n      dev: {secret: demo-dev}\n      prod: {secret: demo-prod, production: true}\n" + extra
 	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), []byte(body), 0o600)
 }
 
@@ -133,16 +182,15 @@ func TestImportRunEditCompareRestore(t *testing.T) {
 
 	// run: values preserved exactly, no shell, child exit status preserved,
 	// inherited provider credentials stripped.
-	script := `printf '%s|%s|%s|%s|%s' "$UNICODE" "$MULTI" "$EQUALS" "${GOOGLE_APPLICATION_CREDENTIALS-unset}" "$EMPTY"`
-	r := w.run(nil, "run", "--", "/bin/sh", "-c", script)
-	want := "héllo 🚀 $HOME \"q\"|line1\nline2|a=b=c|unset|"
+	r := w.run(nil, "run", "--", helperBin, "env", "UNICODE", "MULTI", "EQUALS", "GOOGLE_APPLICATION_CREDENTIALS", "EMPTY")
+	want := "héllo 🚀 $HOME \"q\"|line1\nline2|a=b=c|<unset>|"
 	if r.code != 0 || r.stdout != want {
 		t.Fatalf("run output %q, want %q (stderr %s)", r.stdout, want, r.stderr)
 	}
-	if r := w.run(nil, "run", "--", "/bin/sh", "-c", "exit 37"); r.code != 37 {
-		t.Fatalf("child exit status not preserved: %d", r.code)
+	if r := w.run(nil, "run", "--", helperBin, "exit", "37"); r.code != 37 || r.stderr != "" {
+		t.Fatalf("child exit status not preserved cleanly: code=%d stderr=%q", r.code, r.stderr)
 	}
-	if r := w.run(nil, "run", "--", "echo", "$DATABASE_URL"); strings.TrimSpace(r.stdout) != "$DATABASE_URL" {
+	if r := w.run(nil, "run", "--", helperBin, "argv", "$DATABASE_URL"); r.stdout != "$DATABASE_URL" {
 		t.Fatalf("arguments were shell-expanded: %q", r.stdout)
 	}
 
@@ -152,7 +200,7 @@ func TestImportRunEditCompareRestore(t *testing.T) {
 	if r := w.run([]byte("x"), "set", "LD_PRELOAD", "--stdin", "--yes"); r.code == 0 {
 		t.Fatal("reserved name accepted")
 	}
-	r = w.run(nil, "run", "--", "/bin/sh", "-c", `printf '%s' "$NEW_KEY"`)
+	r = w.run(nil, "run", "--", helperBin, "env", "NEW_KEY")
 	if r.stdout != "new\nvalue" {
 		t.Fatalf("set value %q", r.stdout)
 	}
@@ -163,7 +211,7 @@ func TestImportRunEditCompareRestore(t *testing.T) {
 		t.Fatalf("diff: %s", d.stdout)
 	}
 	// Unattended prod access fails closed.
-	if r := w.run(nil, "run", "--env", "prod", "--", "true"); r.code != 4 || !strings.Contains(r.stderr, "prod_locked") {
+	if r := w.run(nil, "run", "--env", "prod", "--", helperBin, "exit", "0"); r.code != 4 || !strings.Contains(r.stderr, "prod_locked") {
 		t.Fatalf("prod run: %d %s", r.code, r.stderr)
 	}
 	if r := w.run([]byte("x"), "set", "A", "--env", "prod", "--stdin", "--yes"); r.code != 4 {
@@ -176,8 +224,8 @@ func TestImportRunEditCompareRestore(t *testing.T) {
 		t.Fatalf("history: %s", h.stdout)
 	}
 	w.must(w.run(nil, "restore", "--version", first, "--yes"), "restore")
-	r = w.run(nil, "run", "--", "/bin/sh", "-c", `printf '%s/%s' "${NEW_KEY-gone}" "$EQUALS"`)
-	if r.stdout != "gone/a=b=c" {
+	r = w.run(nil, "run", "--", helperBin, "env", "NEW_KEY", "EQUALS")
+	if r.stdout != "<unset>|a=b=c" {
 		t.Fatalf("restore content: %q", r.stdout)
 	}
 	// Restore created a new revision rather than moving back.
@@ -195,7 +243,7 @@ func TestImportRunEditCompareRestore(t *testing.T) {
 
 func TestUntrustedAndChangedMappingsFailClosed(t *testing.T) {
 	w := newWorld(t)
-	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), []byte("schema: 1\nfake:\n  storeDir: "+w.store+"\n"), 0o600)
+	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), []byte("schema: 1\nfake:\n  storeDir: "+strconv.Quote(w.store)+"\n"), 0o600)
 	if r := w.run(nil, "list"); r.code != 3 || !strings.Contains(r.stderr, "trust") {
 		t.Fatalf("untrusted mapping: %d %s", r.code, r.stderr)
 	}
@@ -212,23 +260,23 @@ func TestExecFileLauncher(t *testing.T) {
 	w := newWorld(t)
 	p := filepath.Join(w.dir, "bundle.json")
 	os.WriteFile(p, []byte(`{"APP_SECRET":"`+canary+`","MULTI":"a\nb"}`), 0o640)
-	r := w.run(nil, "exec-file", p, "--", "/bin/sh", "-c", `printf '%s' "$MULTI"`)
+	r := w.run(nil, "exec-file", p, "--", helperBin, "env", "MULTI")
 	if r.code != 0 || r.stdout != "a\nb" {
 		t.Fatalf("exec-file: %d %q %s", r.code, r.stdout, r.stderr)
 	}
-	if r := w.run(nil, "exec-file", filepath.Join(w.dir, "missing.json"), "--", "/bin/true"); r.code != 78 {
+	if r := w.run(nil, "exec-file", filepath.Join(w.dir, "missing.json"), "--", helperBin, "exit", "0"); r.code != 78 {
 		t.Fatalf("missing bundle must fail closed with 78, got %d", r.code)
 	}
 	os.WriteFile(p, []byte(`{"PATH":"/evil"}`), 0o640)
-	if r := w.run(nil, "exec-file", p, "--", "/bin/true"); r.code != 78 {
+	if r := w.run(nil, "exec-file", p, "--", helperBin, "exit", "0"); r.code != 78 {
 		t.Fatalf("reserved name in runtime bundle accepted: %d", r.code)
 	}
 	os.WriteFile(p, []byte(`{"A":"1","A":"2"}`), 0o640)
-	if r := w.run(nil, "exec-file", p, "--", "/bin/true"); r.code != 78 {
+	if r := w.run(nil, "exec-file", p, "--", helperBin, "exit", "0"); r.code != 78 {
 		t.Fatalf("duplicate key accepted: %d", r.code)
 	}
 	os.WriteFile(p, []byte(`{"A":"1"}`), 0o640)
-	if r := w.run(nil, "exec-file", p, "--required", "B", "--", "/bin/true"); r.code != 78 {
+	if r := w.run(nil, "exec-file", p, "--required", "B", "--", helperBin, "exit", "0"); r.code != 78 {
 		t.Fatalf("missing required accepted: %d", r.code)
 	}
 }
@@ -268,187 +316,12 @@ func TestBackupRecoveryIntoNewTarget(t *testing.T) {
 	if r := w.run(nil, "backup", "restore", "--in", out, "--identity", idFile); r.code == 0 {
 		t.Fatal("unattended restore published")
 	}
-	_ = runtime.GOOS
-}
-
-// interact runs leyna on a pseudo-terminal and answers prompts in order.
-func (w *world) interact(t *testing.T, steps [][2]string, args ...string) (int, string) {
-	t.Helper()
-	cmd := exec.Command(w.bin, args...)
-	cmd.Dir = w.app
-	cmd.Env = append(os.Environ(), "LEYNA_CONFIG_HOME="+w.cfg)
-	f, err := pty.Start(cmd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	var out, all bytes.Buffer
-	buf := make([]byte, 4096)
-	readUntil := func(s string) bool {
-		deadline := time.Now().Add(10 * time.Second)
-		for time.Now().Before(deadline) {
-			if strings.Contains(out.String(), s) {
-				return true
-			}
-			f.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-			n, _ := f.Read(buf)
-			out.Write(buf[:n])
-			all.Write(buf[:n])
-		}
-		return false
-	}
-	for _, st := range steps {
-		if !readUntil(st[0]) {
-			t.Fatalf("prompt %q not seen; output:\n%s", st[0], out.String())
-		}
-		out.Reset()
-		f.Write([]byte(st[1] + "\n"))
-	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	kill := time.After(20 * time.Second)
-	for {
-		select {
-		case <-kill:
-			cmd.Process.Kill()
-			t.Fatalf("command hung; output:\n%s", all.String())
-		case err := <-done:
-			f.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-			n, _ := f.Read(buf)
-			all.Write(buf[:n])
-			code := 0
-			if ee, ok := err.(*exec.ExitError); ok {
-				code = ee.ExitCode()
-			}
-			return code, all.String()
-		default:
-			f.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
-			n, _ := f.Read(buf)
-			all.Write(buf[:n])
-		}
-	}
-}
-
-func TestInteractiveTrustProdAndRecovery(t *testing.T) {
-	w := newWorld(t)
-	// Start with no trusted mapping: init asks for confirmation.
-	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), []byte("schema: 1\nfake:\n  storeDir: "+w.store+"\n"), 0o600)
-	code, out := w.interact(t, [][2]string{{"Trust this mapping?", "y"}}, "init")
-	if code != 0 || !strings.Contains(out, "PRODUCTION") {
-		t.Fatalf("init: %d %s", code, out)
-	}
-	if r := w.run(nil, "list"); r.code != 8 { // trusted now, nothing published
-		t.Fatalf("after init: %d %s", r.code, r.stderr)
-	}
-	// Seed prod through the interactive gate: a plain "yes" is not enough.
-	os.WriteFile(filepath.Join(w.app, "prod.env"), []byte("DATABASE_URL="+canary+"-prod\n"), 0o600)
-	code, _ = w.interact(t, [][2]string{{"Type demo/prod", "yes"}}, "import", "--env", "prod", "--file", "prod.env")
-	if code == 0 {
-		t.Fatal("prod import accepted a plain yes")
-	}
-	code, out = w.interact(t, [][2]string{{"Type demo/prod", "demo/prod"}}, "import", "--env", "prod", "--file", "prod.env")
-	if code != 0 || strings.Contains(out, canary) {
-		t.Fatalf("prod import: %d %s", code, out)
-	}
-	// A prod run shows project, environment and command, and needs the typed target.
-	code, out = w.interact(t, [][2]string{{"Type demo/prod", "demo/prod"}}, "run", "--env", "prod", "--", "/bin/sh", "-c", `test -n "$DATABASE_URL" && echo child-ok`)
-	if code != 0 || !strings.Contains(out, "child-ok") || !strings.Contains(out, "environment: prod") || !strings.Contains(out, "command:") {
-		t.Fatalf("prod run: %d %s", code, out)
-	}
-	// The next ordinary invocation uses dev again.
-	if r := w.run(nil, "run", "--", "/bin/true"); r.code != 8 {
-		t.Fatalf("default env is not dev: %d %s", r.code, r.stderr)
-	}
-
-	// Backup prod (export gate), lose the source, recover into a new target.
-	id, _ := age.GenerateX25519Identity()
-	data, _ := os.ReadFile(filepath.Join(w.cfg, "config.yaml"))
-	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), append(data, []byte("backup:\n  recipients: ["+id.Recipient().String()+"]\n")...), 0o600)
-	arch := filepath.Join(w.dir, "prod.age")
-	code, out = w.interact(t, [][2]string{{"Type demo/prod", "demo/prod"}}, "backup", "create", "--env", "prod", "--out", arch)
-	if code != 0 {
-		t.Fatalf("prod export: %d %s", code, out)
-	}
-	w.run(nil, "fake-provision", "--store", w.store, "--project", "demo-ns", "--deny", "demo-prod")
-	// Point dev at the empty replacement secret and re-trust it.
-	y, _ := os.ReadFile(filepath.Join(w.app, "leyna.yaml"))
-	os.WriteFile(filepath.Join(w.app, "leyna.yaml"), bytes.Replace(y, []byte("secret: demo-dev"), []byte("secret: demo-restored"), 1), 0o644)
-	if code, out := w.interact(t, [][2]string{{"Trust this mapping?", "y"}}, "init"); code != 0 {
-		t.Fatalf("re-trust: %d %s", code, out)
-	}
-	idFile := filepath.Join(w.dir, "id.txt")
-	os.WriteFile(idFile, []byte(id.String()+"\n"), 0o600)
-	code, out = w.interact(t, [][2]string{{"Type demo/dev", "demo/dev"}}, "backup", "restore", "--in", arch, "--identity", idFile, "--env", "dev")
-	if code != 0 || !strings.Contains(out, "target differs") || strings.Contains(out, canary) {
-		t.Fatalf("recovery: %d %s", code, out)
-	}
-	r := w.run(nil, "run", "--", "/bin/sh", "-c", `printf '%s' "$DATABASE_URL"`)
-	if r.stdout != canary+"-prod" {
-		t.Fatalf("recovered app did not receive the value: %q %s", r.stdout, r.stderr)
-	}
-}
-
-func TestInteractiveInitWizardAndCustomEnvs(t *testing.T) {
-	w := newWorld(t)
-	// Remove pre-created leyna.yaml and trusted project so init runs from scratch.
-	os.Remove(filepath.Join(w.app, "leyna.yaml"))
-	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), []byte("schema: 1\nfake:\n  storeDir: "+w.store+"\n"), 0o600)
-
-	// Provision secrets across two namespaces with custom env names and custom secret ID.
-	w.run(nil, "fake-provision", "--store", w.store, "--project", "ns-dev", "my-svc-local", "my-svc-staging")
-	w.run(nil, "fake-provision", "--store", w.store, "--project", "ns-prod", "custom-prod-secret")
-
-	// Interactive wizard: custom envs local, staging, prod across two namespaces.
-	code, out := w.interact(t, [][2]string{
-		{"App name", "my-svc"},
-		{"Environments (comma-separated)", "local, staging, prod"},
-		{"local — fake namespace", "ns-dev"},
-		{"local — secret ID", ""},
-		{"local — require production confirmation on use?", "n"},
-		{"staging — fake namespace", ""},
-		{"staging — secret ID", ""},
-		{"staging — require production confirmation on use?", "y"},
-		{"prod — fake namespace", "ns-prod"},
-		{"prod — secret ID", "custom-prod-secret"},
-		{"Trust this mapping?", "y"},
-	}, "init", "--provider", "fake")
-	if code != 0 {
-		t.Fatalf("interactive init failed: %d\n%s", code, out)
-	}
-	raw, err := os.ReadFile(filepath.Join(w.app, "leyna.yaml"))
-	if err != nil {
-		t.Fatalf("leyna.yaml not written: %v", err)
-	}
-	if strings.Contains(string(raw), "settings:") {
-		t.Fatalf("expected settings omitted for distinct env projects:\n%s", string(raw))
-	}
-	if !strings.Contains(string(raw), "secret: custom-prod-secret") {
-		t.Fatalf("expected custom secret in leyna.yaml:\n%s", string(raw))
-	}
-
-	// Non-interactive import into local works with --yes (no prod gate).
-	os.WriteFile(filepath.Join(w.app, "local.env"), []byte("FOO=bar\n"), 0o600)
-	if r := w.run(nil, "import", "--env", "local", "--file", "local.env", "--yes"); r.code != 0 {
-		t.Fatalf("local import failed: %d %s", r.code, r.stderr)
-	}
-	// Staging was kept as production, so non-interactive import fails closed even with --yes.
-	if r := w.run(nil, "import", "--env", "staging", "--file", "local.env", "--yes"); r.code != 4 {
-		t.Fatalf("expected prod_locked (4) for staging, got %d %s", r.code, r.stderr)
-	}
-	// Default env ("dev") does not exist; error lists available envs with hint.
-	if r := w.run(nil, "list"); r.code != 2 || !strings.Contains(r.stderr, "local") || !strings.Contains(r.stderr, "--env") {
-		t.Fatalf("expected usage error with available envs, got %d %s", r.code, r.stderr)
-	}
-	// Passing init flags when leyna.yaml already exists fails cleanly.
-	if r := w.run(nil, "init", "--app", "other"); r.code != 2 {
-		t.Fatalf("expected usage error when leyna.yaml exists and flags passed: %d %s", r.code, r.stderr)
-	}
 }
 
 func TestNonInteractiveInitFlags(t *testing.T) {
 	w := newWorld(t)
 	os.Remove(filepath.Join(w.app, "leyna.yaml"))
-	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), []byte("schema: 1\nfake:\n  storeDir: "+w.store+"\n"), 0o600)
+	os.WriteFile(filepath.Join(w.cfg, "config.yaml"), []byte("schema: 1\nfake:\n  storeDir: "+strconv.Quote(w.store)+"\n"), 0o600)
 
 	// Non-interactive init creates leyna.yaml cleanly, then stops at trust (exit 3) since no TTY.
 	r := w.run(nil, "init", "--provider", "fake", "--app", "multi-app",

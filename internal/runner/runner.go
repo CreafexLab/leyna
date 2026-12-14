@@ -1,19 +1,26 @@
 // Package runner launches a child program with a validated bundle merged into
 // its environment. It never uses a shell: the argument vector is executed
-// directly via execve(2), which replaces the Leyna process. Signals, working
-// directory, stdio and exit status are therefore the child's own.
+// directly (via execve(2) on Unix, or direct process spawn on Windows).
 package runner
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"syscall"
 
 	"github.com/creafexlab/leyna/internal/bundle"
 	"github.com/creafexlab/leyna/internal/errs"
 )
+
+// ExitError carries a child process's exit code on platforms without execve(2).
+type ExitError struct {
+	Code int
+}
+
+func (e *ExitError) Error() string { return fmt.Sprintf("child exited with status %d", e.Code) }
 
 // Options controls environment construction.
 type Options struct {
@@ -31,14 +38,15 @@ func Env(b bundle.Bundle, o Options) []string {
 	return bundle.MergeEnv(os.Environ(), b, strip)
 }
 
-// Resolve finds argv[0] like execvp without a shell: names containing a
-// slash are used as-is, otherwise PATH (from the inherited environment, not
-// the bundle) is searched.
+// Resolve finds argv[0] without a shell: names containing a path separator
+// are used as-is, otherwise PATH (from the inherited environment, not the
+// bundle) is searched.
 func Resolve(argv0 string) (string, error) {
 	if argv0 == "" {
 		return "", errs.New(errs.Usage, "no command given after --")
 	}
-	if strings.Contains(argv0, "/") {
+	hasSep := strings.Contains(argv0, "/") || (runtime.GOOS == "windows" && strings.Contains(argv0, `\`))
+	if hasSep {
 		p, err := filepath.Abs(argv0)
 		if err != nil {
 			return "", errs.New(errs.Usage, "cannot resolve the command path")
@@ -52,7 +60,9 @@ func Resolve(argv0 string) (string, error) {
 	return p, nil
 }
 
-// Exec replaces the current process with argv. It only returns on error.
+// Exec runs argv with env. On Unix it replaces the current process via execve(2)
+// and only returns on error. On Windows it spawns the child directly, waits for
+// it, and returns an *ExitError if the child exited nonzero.
 func Exec(argv []string, env []string) error {
 	if len(argv) == 0 {
 		return errs.New(errs.Usage, "no command given after --").WithHint("usage: leyna run -- COMMAND [ARGS...]")
@@ -61,8 +71,5 @@ func Exec(argv []string, env []string) error {
 	if err != nil {
 		return err
 	}
-	if err := syscall.Exec(path, argv, env); err != nil {
-		return errs.Newf(errs.Usage, "cannot execute %q", argv[0])
-	}
-	return nil
+	return execProcess(path, argv, env)
 }

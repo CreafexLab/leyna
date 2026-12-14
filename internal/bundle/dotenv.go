@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -177,6 +178,13 @@ func ParseDotenv(data []byte, maxBytes int) (Bundle, error) {
 // stripped names, then bundle values, which take precedence over matching
 // inherited variables. Values are passed through verbatim.
 func MergeEnv(inherited []string, b Bundle, strip func(string) bool) []string {
+	var upper map[string]struct{}
+	if runtime.GOOS == "windows" {
+		upper = make(map[string]struct{}, len(b.m))
+		for k := range b.m {
+			upper[strings.ToUpper(k)] = struct{}{}
+		}
+	}
 	out := make([]string, 0, len(inherited)+b.Len())
 	for _, kv := range inherited {
 		k, _, ok := strings.Cut(kv, "=")
@@ -186,7 +194,15 @@ func MergeEnv(inherited []string, b Bundle, strip func(string) bool) []string {
 		if _, override := b.m[k]; override {
 			continue
 		}
-		if strip != nil && strip(k) {
+		if upper != nil {
+			uk := strings.ToUpper(k)
+			if _, override := upper[uk]; override {
+				continue
+			}
+			if strip != nil && (strip(k) || strip(uk)) {
+				continue
+			}
+		} else if strip != nil && strip(k) {
 			continue
 		}
 		out = append(out, kv)

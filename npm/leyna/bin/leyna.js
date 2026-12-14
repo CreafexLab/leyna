@@ -4,10 +4,12 @@
 const { spawn } = require("child_process");
 
 const PLATFORMS = {
-  "darwin:arm64": "leyna-darwin-arm64",
-  "darwin:x64": "leyna-darwin-x64",
-  "linux:arm64": "leyna-linux-arm64",
-  "linux:x64": "leyna-linux-x64",
+  "darwin:arm64": { pkg: "leyna-darwin-arm64", bin: "bin/leyna" },
+  "darwin:x64": { pkg: "leyna-darwin-x64", bin: "bin/leyna" },
+  "linux:arm64": { pkg: "leyna-linux-arm64", bin: "bin/leyna" },
+  "linux:x64": { pkg: "leyna-linux-x64", bin: "bin/leyna" },
+  "win32:arm64": { pkg: "leyna-win32-arm64", bin: "bin/leyna.exe" },
+  "win32:x64": { pkg: "leyna-win32-x64", bin: "bin/leyna.exe" },
 };
 
 function resolveBinary() {
@@ -15,19 +17,19 @@ function resolveBinary() {
     return process.env.LEYNA_BIN;
   }
   const key = `${process.platform}:${process.arch}`;
-  const pkg = PLATFORMS[key];
-  if (!pkg) {
+  const entry = PLATFORMS[key];
+  if (!entry) {
     console.error(
       `leyna: unsupported platform ${process.platform}/${process.arch}. ` +
-        `Prebuilt binaries are available for darwin/linux on arm64 and x64.`
+        `Prebuilt binaries are available for darwin, linux and win32 on arm64 and x64.`
     );
     process.exit(1);
   }
   try {
-    return require.resolve(`${pkg}/bin/leyna`);
+    return require.resolve(`${entry.pkg}/${entry.bin}`);
   } catch (_) {
     console.error(
-      `leyna: could not find native binary package "${pkg}".\n` +
+      `leyna: could not find native binary package "${entry.pkg}".\n` +
         `If you installed with --no-optional, reinstall without it, or download the binary from:\n` +
         `  https://github.com/CreafexLab/leyna/releases`
     );
@@ -40,14 +42,16 @@ const child = spawn(bin, process.argv.slice(2), { stdio: "inherit" });
 
 // Let the Go binary handle SIGINT (e.g. leyna run / leyna ui) directly.
 process.on("SIGINT", () => {});
-for (const sig of ["SIGTERM", "SIGHUP"]) {
-  process.on(sig, () => {
-    try {
-      child.kill(sig);
-    } catch (_) {
-      /* child already exited */
-    }
-  });
+if (process.platform !== "win32") {
+  for (const sig of ["SIGTERM", "SIGHUP"]) {
+    process.on(sig, () => {
+      try {
+        child.kill(sig);
+      } catch (_) {
+        /* child already exited */
+      }
+    });
+  }
 }
 
 child.on("error", (err) => {

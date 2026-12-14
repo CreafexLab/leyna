@@ -13,7 +13,7 @@ Leyna ships **one static Go executable** (`cmd/leyna`) containing:
 5. **Stdio MCP server** (`leyna mcp`) — names and metadata only
 6. **`age`-encrypted backup & recovery** (`leyna backup create/inspect/restore/batch`)
 
-The CLI is also distributed on npm as `@creafexlab/leyna` (installing the `leyna` binary) using `optionalDependencies` (`leyna-darwin-arm64`, `leyna-darwin-x64`, `leyna-linux-arm64`, `leyna-linux-x64`) with **no `postinstall` scripts**.
+The CLI is also distributed on npm as `@creafexlab/leyna` (installing the `leyna` binary) using `optionalDependencies` (`leyna-darwin-arm64`, `leyna-darwin-x64`, `leyna-linux-arm64`, `leyna-linux-x64`, `leyna-win32-arm64`, `leyna-win32-x64`) with **no `postinstall` scripts**. The production host daemon (`internal/daemon`) is Linux/Unix-only; all workstation commands (`init`, `doctor`, `run`, `set`, `import`, `diff`, `history`, `restore`, `ui`, `mcp`, `backup`) work natively on macOS, Linux and Windows.
 
 ## Repository layout
 
@@ -98,8 +98,8 @@ Releases run via `.github/workflows/release.yml` on `v*` tags using **npm Truste
    VERSION=0.0.0-bootstrap ./scripts/npm-stage.sh
    ./scripts/npm-publish.sh --tag bootstrap
 
-   # Attach GitHub Actions trusted publishing to all 5 packages:
-   for pkg in @creafexlab/leyna leyna-darwin-arm64 leyna-darwin-x64 leyna-linux-arm64 leyna-linux-x64; do
+   # Attach GitHub Actions trusted publishing to all 7 packages:
+   for pkg in @creafexlab/leyna leyna-darwin-arm64 leyna-darwin-x64 leyna-linux-arm64 leyna-linux-x64 leyna-win32-arm64 leyna-win32-x64; do
      npm trust github "$pkg" \
        --repo CreafexLab/leyna \
        --file release.yml \
@@ -110,5 +110,5 @@ Releases run via `.github/workflows/release.yml` on `v*` tags using **npm Truste
 
 2. **Cutting a release:**
    - Ensure `main` is green (`make test && make e2e`, plus `VERSION=vX.Y.Z make npm-dry-run`).
-   - Keep `scripts/build.sh`, `scripts/npm-stage.sh`, `scripts/npm-publish.sh` and `npm/leyna/package.json` target platforms aligned (`darwin/arm64`, `darwin/amd64`→`x64`, `linux/arm64`, `linux/amd64`→`x64`).
+   - Keep `scripts/build.sh`, `scripts/npm-stage.sh`, `scripts/npm-publish.sh` and `npm/leyna/package.json` target platforms aligned (`darwin/arm64`, `darwin/amd64`→`x64`, `linux/arm64`, `linux/amd64`→`x64`, `windows/arm64`→`win32/arm64`, `windows/amd64`→`win32/x64`).
    - Tag and push (`git tag vX.Y.Z && git push origin vX.Y.Z`) to trigger `.github/workflows/release.yml`.

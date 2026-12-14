@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Stage the npm wrapper package and 4 platform binary packages into dist/npm/.
+# Stage the npm wrapper package and 6 platform binary packages into dist/npm/.
 # Uses optionalDependencies (zero postinstall scripts, safe under --ignore-scripts).
 #
 # Usage:
-#   VERSION=v0.1.0 ./scripts/npm-stage.sh
-#   VERSION=0.1.0  ./scripts/npm-stage.sh
+#   VERSION=v0.2.0 ./scripts/npm-stage.sh
+#   VERSION=0.2.0  ./scripts/npm-stage.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,15 +13,19 @@ NPM_VERSION="${RAW_VERSION#v}"
 BIN_VERSION="${RAW_VERSION}"
 
 if ! [[ "$NPM_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
-  echo "error: VERSION must be semver (e.g. 0.1.0 or v0.1.0), got: ${RAW_VERSION}" >&2
+  echo "error: VERSION must be semver (e.g. 0.2.0 or v0.2.0), got: ${RAW_VERSION}" >&2
   exit 1
 fi
 
 # Build release binaries if not already present for BIN_VERSION.
 need_build=0
-for target in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
+for target in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64 windows/arm64 windows/amd64; do
   os="${target%/*}" arch="${target#*/}"
-  if [[ ! -f "dist/leyna_${BIN_VERSION}_${os}_${arch}" ]]; then
+  ext=""
+  if [[ "$os" == "windows" ]]; then
+    ext=".exe"
+  fi
+  if [[ ! -f "dist/leyna_${BIN_VERSION}_${os}_${arch}${ext}" ]]; then
     need_build=1
   fi
 done
@@ -33,21 +37,26 @@ OUT="dist/npm"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-# Stage platform binary packages: Go arch amd64 maps to npm cpu x64.
+# Stage platform binary packages: Go windows -> npm win32, Go amd64 -> npm x64.
 stage_platform() {
-  local go_os="$1" go_arch="$2" npm_cpu="$3"
-  local pkg="leyna-${go_os}-${npm_cpu}"
+  local go_os="$1" go_arch="$2" npm_os="$3" npm_cpu="$4"
+  local ext=""
+  if [[ "$go_os" == "windows" ]]; then
+    ext=".exe"
+  fi
+  local pkg="leyna-${npm_os}-${npm_cpu}"
   local dir="${OUT}/${pkg}"
-  local bin="dist/leyna_${BIN_VERSION}_${go_os}_${go_arch}"
+  local bin="dist/leyna_${BIN_VERSION}_${go_os}_${go_arch}${ext}"
+  local bin_rel="bin/leyna${ext}"
 
   mkdir -p "${dir}/bin"
-  install -m 0755 "$bin" "${dir}/bin/leyna"
+  install -m 0755 "$bin" "${dir}/${bin_rel}"
   cp LICENSE "${dir}/LICENSE"
 
   cat > "${dir}/README.md" <<EOF
 # ${pkg}
 
-Platform binary package (${go_os}/${npm_cpu}) for [@creafexlab/leyna](https://github.com/CreafexLab/leyna).
+Platform binary package (${npm_os}/${npm_cpu}) for [@creafexlab/leyna](https://github.com/CreafexLab/leyna).
 Install \`@creafexlab/leyna\` instead of installing this package directly.
 EOF
 
@@ -55,7 +64,7 @@ EOF
 {
   "name": "${pkg}",
   "version": "${NPM_VERSION}",
-  "description": "Prebuilt ${go_os}/${npm_cpu} binary for leyna",
+  "description": "Prebuilt ${npm_os}/${npm_cpu} binary for leyna",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -65,18 +74,20 @@ EOF
   "bugs": {
     "url": "https://github.com/CreafexLab/leyna/issues"
   },
-  "os": ["${go_os}"],
+  "os": ["${npm_os}"],
   "cpu": ["${npm_cpu}"],
-  "files": ["bin/leyna", "LICENSE", "README.md"]
+  "files": ["${bin_rel}", "LICENSE", "README.md"]
 }
 EOF
   echo "staged ${dir} (${pkg}@${NPM_VERSION})"
 }
 
-stage_platform darwin arm64 arm64
-stage_platform darwin amd64 x64
-stage_platform linux  arm64 arm64
-stage_platform linux  amd64 x64
+stage_platform darwin  arm64 darwin arm64
+stage_platform darwin  amd64 darwin x64
+stage_platform linux   arm64 linux  arm64
+stage_platform linux   amd64 linux  x64
+stage_platform windows arm64 win32  arm64
+stage_platform windows amd64 win32  x64
 
 # Stage the main wrapper package.
 MAIN="${OUT}/leyna"

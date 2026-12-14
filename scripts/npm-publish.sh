@@ -45,6 +45,8 @@ PKGS=(
   "leyna-darwin-x64"
   "leyna-linux-arm64"
   "leyna-linux-x64"
+  "leyna-win32-arm64"
+  "leyna-win32-x64"
   "leyna"
 )
 
