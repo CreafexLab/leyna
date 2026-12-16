@@ -1,25 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 456" width="960" height="456" role="img" aria-label="Leyna architecture: repository config and local operator trust feed the CLI, web UI, and MCP server to read and publish versioned JSON bundles in Google Secret Manager, which the Linux host daemon polls and writes to tmpfs for distroless containers.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 304" width="880" height="304" role="img" aria-label="Leyna overview: one cloud secret store delivers versioned secrets to local development machines, coding agents (dev only), and production servers.">
   <defs>
     <style>
       .t-sans { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
       .t-mono { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
-      .title { font-size: 14px; font-weight: 650; fill: #101828; }
-      .sub { font-size: 11.5px; fill: #475467; }
+      .title { font-size: 15px; font-weight: 650; fill: #101828; }
+      .card-title { font-size: 14px; font-weight: 650; fill: #101828; }
+      .sub { font-size: 12px; fill: #475467; }
       .muted { font-size: 11px; fill: #667085; }
-      .code { font-size: 11.5px; fill: #1d2939; }
-      .zone { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; fill: #667085; }
-      .badge { font-size: 10px; font-weight: 650; letter-spacing: 0.04em; }
-      .edge-lbl { font-size: 11px; font-weight: 550; fill: #475467; }
-      .edge-sub { font-size: 10px; fill: #667085; }
+      .code { font-size: 11.5px; font-weight: 550; fill: #1d2939; }
+      .pill { font-size: 11px; font-weight: 600; }
+      .edge { font-size: 10.5px; font-weight: 600; }
     </style>
-    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M1.5 1.5L8.5 5L1.5 8.5" fill="none" stroke="#667085" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1.5 1.5L8.5 5L1.5 8.5" fill="none" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
-    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M1.5 1.5L8.5 5L1.5 8.5" fill="none" stroke="#2563eb" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1.5 1.5L8.5 5L1.5 8.5" fill="none" stroke="#d97706" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
-    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M1.5 1.5L8.5 5L1.5 8.5" fill="none" stroke="#059669" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1.5 1.5L8.5 5L1.5 8.5" fill="none" stroke="#059669" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
     <filter id="shadow" x="-4%" y="-6%" width="108%" height="118%">
       <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#101828" flood-opacity="0.06"/>
@@ -27,109 +26,67 @@
   </defs>
 
   <!-- Canvas -->
-  <rect x="0.5" y="0.5" width="959" height="455" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="0.5" y="0.5" width="879" height="303" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
 
-  <!-- TOP ROW: Repo config & Operator config -->
+  <!-- TOP HERO CARD: Cloud Secret Store -->
   <g filter="url(#shadow)">
-    <rect x="28" y="24" width="276" height="86" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="230" y="22" width="420" height="96" rx="12" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
   </g>
-  <rect x="44" y="38" width="84" height="20" rx="10" fill="#fef3c7" stroke="#fde68a"/>
-  <text x="86" y="51.5" text-anchor="middle" class="t-sans badge" fill="#b45309">UNTRUSTED</text>
-  <text x="138" y="53" class="t-mono title">leyna.yaml</text>
-  <text x="44" y="75" class="t-sans sub">Committed in your app repository</text>
-  <text x="44" y="93" class="t-sans muted">Identifiers &amp; required keys only · no secrets</text>
+  <text x="440" y="48" text-anchor="middle" class="t-sans title">Your Cloud Secret Store</text>
+  <text x="440" y="67" text-anchor="middle" class="t-sans sub">Google Secret Manager · one versioned bundle per environment</text>
 
+  <rect x="282" y="80" width="144" height="24" rx="12" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="354" y="96" text-anchor="middle" class="t-mono pill" fill="#1d4ed8">app-dev (default)</text>
+
+  <rect x="442" y="80" width="156" height="24" rx="12" fill="#fef2f2" stroke="#fecaca"/>
+  <text x="520" y="96" text-anchor="middle" class="t-mono pill" fill="#b91c1c">app-prod (locked)</text>
+
+  <!-- Connectors fanning down to the 3 environments -->
+  <path d="M354 118 V134 Q354 142 346 142 H164 Q156 142 156 150 V172" fill="none" stroke="#2563eb" stroke-width="1.7" marker-end="url(#arr-blue)"/>
+  <path d="M440 118 V172" fill="none" stroke="#d97706" stroke-width="1.7" marker-end="url(#arr-amber)"/>
+  <path d="M526 118 V134 Q526 142 534 142 H716 Q724 142 724 150 V172" fill="none" stroke="#059669" stroke-width="1.7" marker-end="url(#arr-green)"/>
+
+  <!-- Edge labels -->
+  <rect x="190" y="132" width="128" height="19" rx="9.5" fill="#f8fafc"/>
+  <text x="254" y="145" text-anchor="middle" class="t-sans edge" fill="#1d4ed8">dev · confirmed prod</text>
+
+  <rect x="405" y="132" width="70" height="19" rx="9.5" fill="#f8fafc"/>
+  <text x="440" y="145" text-anchor="middle" class="t-sans edge" fill="#b45309">dev only</text>
+
+  <rect x="562" y="132" width="124" height="19" rx="9.5" fill="#f8fafc"/>
+  <text x="624" y="145" text-anchor="middle" class="t-sans edge" fill="#047857">prod (read-only)</text>
+
+  <!-- BOTTOM ROW: 3 Destinations -->
+  <!-- 1. Local Development -->
   <g filter="url(#shadow)">
-    <rect x="324" y="24" width="276" height="86" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+    <rect x="28" y="176" width="256" height="104" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
   </g>
-  <rect x="340" y="38" width="96" height="20" rx="10" fill="#dcfce7" stroke="#bbf7d0"/>
-  <text x="388" y="51.5" text-anchor="middle" class="t-sans badge" fill="#15803d">TRUSTED · 0600</text>
-  <text x="446" y="53" class="t-sans title">Operator Config</text>
-  <text x="340" y="75" class="t-sans sub">Stored locally outside the repo</text>
-  <text x="340" y="93" class="t-sans muted">Resource trust, prod locks, profiles &amp; MCP rules</text>
+  <circle cx="48" cy="199" r="5" fill="#2563eb"/>
+  <text x="61" y="204" class="t-sans card-title">Local Development</text>
+  <text x="44" y="223" class="t-sans sub">macOS, Linux &amp; Windows</text>
+  <rect x="44" y="233" width="224" height="24" rx="6" fill="#f1f5f9" stroke="#e2e8f0"/>
+  <text x="54" y="249" class="t-mono code">leyna run -- pnpm dev</text>
+  <text x="44" y="271" class="t-sans muted">No .env files · built-in web UI</text>
 
-  <!-- Vertical arrows: top cards -> workstation -->
-  <line x1="166" y1="110" x2="166" y2="152" stroke="#667085" stroke-width="1.5" marker-end="url(#arr)"/>
-  <text x="176" y="135" class="t-sans edge-sub">mapping</text>
-  <line x1="462" y1="110" x2="462" y2="152" stroke="#667085" stroke-width="1.5" marker-end="url(#arr)"/>
-  <text x="472" y="135" class="t-sans edge-sub">trust &amp; policy</text>
-
-  <!-- MIDDLE LEFT: Workstation & Agents -->
+  <!-- 2. Coding Agents -->
   <g filter="url(#shadow)">
-    <rect x="28" y="156" width="572" height="114" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="312" y="176" width="256" height="104" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
   </g>
-  <text x="46" y="178" class="t-sans zone">WORKSTATION &amp; CODING AGENTS  ·  SINGLE GO BINARY</text>
+  <circle cx="332" cy="199" r="5" fill="#d97706"/>
+  <text x="345" y="204" class="t-sans card-title">Coding Agents</text>
+  <text x="328" y="223" class="t-sans sub">Codex, Claude, Cursor &amp; CI</text>
+  <rect x="328" y="233" width="224" height="24" rx="6" fill="#f1f5f9" stroke="#e2e8f0"/>
+  <text x="338" y="249" class="t-mono code">leyna run  /  leyna mcp</text>
+  <text x="328" y="271" class="t-sans muted">Dev secrets only · prod blocked</text>
 
-  <!-- Inner sub-cards -->
-  <rect x="44" y="192" width="170" height="62" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
-  <text x="56" y="213" class="t-sans title">CLI</text>
-  <text x="56" y="230" class="t-mono muted" font-size="10.5">leyna run · set · diff</text>
-  <text x="56" y="245" class="t-sans muted">No shell · strips cloud creds</text>
-
-  <rect x="229" y="192" width="170" height="62" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
-  <text x="241" y="213" class="t-sans title">Local Web UI</text>
-  <text x="241" y="230" class="t-mono muted" font-size="10.5">leyna ui (127.0.0.1)</text>
-  <text x="241" y="245" class="t-sans muted">Masked · reveal · history</text>
-
-  <rect x="414" y="192" width="170" height="62" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
-  <text x="426" y="213" class="t-sans title">MCP &amp; Backup</text>
-  <text x="426" y="230" class="t-mono muted" font-size="10.5">leyna mcp · age backup</text>
-  <text x="426" y="245" class="t-sans muted">Names only · offline restore</text>
-
-  <!-- Horizontal arrow: Workstation <-> Secret Manager -->
-  <line x1="600" y1="213" x2="688" y2="213" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-blue)"/>
-  <text x="644" y="203" text-anchor="middle" class="t-sans edge-lbl" fill="#1d4ed8">read / publish</text>
-  <text x="644" y="229" text-anchor="middle" class="t-mono edge-sub">ETag CAS</text>
-
-  <!-- MIDDLE RIGHT: Cloud Secret Store -->
+  <!-- 3. Production Servers -->
   <g filter="url(#shadow)">
-    <rect x="692" y="88" width="240" height="182" rx="12" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
+    <rect x="596" y="176" width="256" height="104" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
   </g>
-  <rect x="692" y="88" width="240" height="36" rx="12" fill="#eff6ff"/>
-  <rect x="692" y="112" width="240" height="12" fill="#eff6ff"/>
-  <line x1="692" y1="124" x2="932" y2="124" stroke="#bfdbfe"/>
-  <text x="710" y="111" class="t-sans title" fill="#1e40af">Google Secret Manager</text>
-  <text x="710" y="143" class="t-sans muted">Cloud IAM boundary · portable adapter</text>
-
-  <rect x="708" y="156" width="208" height="98" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
-  <text x="722" y="176" class="t-mono code" font-weight="650">simple-post-prod</text>
-  <text x="722" y="195" class="t-sans muted">One versioned JSON bundle</text>
-  <text x="722" y="211" class="t-mono muted">versions 1 .. 7 (immutable)</text>
-  <rect x="722" y="222" width="96" height="20" rx="10" fill="#dcfce7" stroke="#86efac"/>
-  <text x="770" y="235.5" text-anchor="middle" class="t-mono badge" fill="#15803d">current → v7</text>
-  <text x="826" y="235.5" class="t-sans muted">never latest</text>
-
-  <!-- BOTTOM ZONE: Production Linux Host -->
-  <rect x="28" y="316" width="904" height="118" rx="12" fill="#f1f5f9" stroke="#cbd5e1" stroke-dasharray="5 4"/>
-  <text x="46" y="335" class="t-sans zone">PRODUCTION LINUX HOST</text>
-
-  <!-- Vertical arrow: Secret Manager -> Daemon (drawn above zone box so arrowhead lands cleanly) -->
-  <line x1="812" y1="270" x2="812" y2="342" stroke="#059669" stroke-width="1.8" marker-end="url(#arr-green)"/>
-  <text x="802" y="295" text-anchor="end" class="t-sans edge-lbl" fill="#047857">polls metadata (60s)</text>
-  <text x="802" y="308" text-anchor="end" class="t-sans edge-sub">fetches payload on change</text>
-
-  <!-- Daemon card -->
-  <g filter="url(#shadow)">
-    <rect x="520" y="346" width="394" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
-  </g>
-  <text x="536" y="368" class="t-mono title">leyna daemon</text>
-  <rect x="658" y="354" width="96" height="19" rx="9.5" fill="#e0f2fe" stroke="#bae6fd"/>
-  <text x="706" y="367" text-anchor="middle" class="t-sans badge" fill="#0369a1">SYSTEMD · ROOT</text>
-  <text x="536" y="388" class="t-sans sub">Atomic write to tmpfs (0640, unique reader GID per app)</text>
-  <text x="536" y="405" class="t-sans muted">File-only by default · opt-in Coolify restarts &amp; rollback</text>
-
-  <!-- Horizontal arrow: Daemon -> Container -->
-  <line x1="520" y1="382" x2="424" y2="382" stroke="#059669" stroke-width="1.8" marker-end="url(#arr-green)"/>
-  <text x="472" y="372" text-anchor="middle" class="t-mono edge-lbl" fill="#047857">bundle.json</text>
-  <text x="472" y="398" text-anchor="middle" class="t-sans edge-sub">ro tmpfs mount</text>
-
-  <!-- Distroless container card -->
-  <g filter="url(#shadow)">
-    <rect x="46" y="346" width="374" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
-  </g>
-  <text x="62" y="368" class="t-sans title">Distroless Container</text>
-  <rect x="218" y="354" width="136" height="19" rx="9.5" fill="#f1f5f9" stroke="#e2e8f0"/>
-  <text x="286" y="367" text-anchor="middle" class="t-sans badge" fill="#475467">NO SHELL · NO CREDS</text>
-  <text x="62" y="388" class="t-mono code">leyna exec-file /run/secrets/bundle.json -- app</text>
-  <text x="62" y="405" class="t-sans muted">Direct exec · fails closed (exit 78) if bundle missing</text>
+  <circle cx="616" cy="199" r="5" fill="#059669"/>
+  <text x="629" y="204" class="t-sans card-title">Production Servers</text>
+  <text x="612" y="223" class="t-sans sub">Linux VPS, Coolify &amp; Containers</text>
+  <rect x="612" y="233" width="224" height="24" rx="6" fill="#f1f5f9" stroke="#e2e8f0"/>
+  <text x="622" y="249" class="t-mono code">leyna daemon + exec-file</text>
+  <text x="612" y="271" class="t-sans muted">Synced to tmpfs · no rebuilds</text>
 </svg>
