@@ -16,11 +16,4 @@ bindings:
     required: [DATABASE_URL, STRIPE_SECRET_KEY]
     directory: /run/leyna/simple-post # mounted read-only at /run/secrets in the app
     readerGid: 21001                  # unique per binding; give the app --group-add 21001
-    restart:
-      type: coolify-application
-      baseUrl: https://coolify.example.com
-      applicationUuid: replace-with-application-uuid
-      tokenFile: /etc/leyna/coolify.token   # root:root 0600, "<id>|<token>" from Coolify
-      healthUrl: https://simple-post.example.com/health
-      deployTimeout: 10m
-      healthTimeout: 2m
+    # Omit restart for file-only delivery. See docs/coolify.md for automatic restarts.

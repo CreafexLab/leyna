@@ -158,7 +158,7 @@ log "unchanged secret: metadata polling only"
 R0="$(bfield simple-post payloadReads)"; P0="$(bfield simple-post headPolls)"
 sleep 12
 R1="$(bfield simple-post payloadReads)"; P1="$(bfield simple-post headPolls)"
-check "no payload reads while unchanged (payloadReads $R0→$R1, headPolls $P0→$P1)" bash -c "[ '$R0' = '$R1' ] && [ '$P1' -gt '$P0' ]"
+check "no payload reads while unchanged (payloadReads ${R0}→$R1, headPolls ${P0}→$P1)" bash -c "[ '$R0' = '$R1' ] && [ '$P1' -gt '$P0' ]"
 
 log "change delivery"
 S1="$(app_started)"; C1="$(restarts)"; V2="$CANARY-v2"; T0=$SECONDS
@@ -176,7 +176,7 @@ publish simple-post-prod "FAIL_HEALTH-$CANARY"
 check "daemon holds the failed revision" waitfor 120 phase_is held
 check "previous bundle restored; app healthy on v2" waitfor 40 app_is "$V2"
 C3="$(restarts)"; sleep 12; C4="$(restarts)"
-check "exactly two restarts (rollout + recovery), no loop ($C2→$C3→$C4)" bash -c "[ \$(( $C3 - $C2 )) -eq 2 ] && [ '$C3' = '$C4' ]"
+check "exactly two restarts (rollout + recovery), no loop (${C2}→${C3}→$C4)" bash -c "[ \$(( $C3 - $C2 )) -eq 2 ] && [ '$C3' = '$C4' ]"
 check "status output contains no secret values" bash -c "! docker exec leyna-it-daemon /usr/local/bin/leyna status --json | grep -q '$CANARY'"
 check "retry rejects an unknown binding" bash -c "! docker exec leyna-it-daemon /usr/local/bin/leyna retry --binding nope 2>/dev/null"
 check "retry on the held binding is accepted" docker exec leyna-it-daemon /usr/local/bin/leyna retry --binding simple-post

@@ -1,8 +1,13 @@
 # Production on a Coolify host
 
-The host daemon delivers each production bundle as a file on tmpfs. It restarts the Coolify
-application only when the bundle changes, checks health, and rolls back to the previous file if the
-new one fails. The application container reads the file at start through `leyna exec-file`, which
+The host daemon delivers each production bundle as a file on tmpfs. By default, omit
+`restart` or use `restart: {type: file-only}`. No Coolify token is needed. The daemon updates
+the mounted file without restarting the application. With `exec-file`, the process keeps its
+existing environment until the next start, including a manual restart, redeploy or host reboot.
+Check the new configuration before revoking old credentials.
+
+For automatic restarts, explicitly set `restart.type: coolify-application`. The diagram and
+binding below illustrate this opt-in mode. The application container reads the file at start through `leyna exec-file`, which
 needs no shell, no network and no cloud credentials.
 
 ```
@@ -27,6 +32,7 @@ Secret Manager ── secrets.get every 60s ──► leyna daemon (root, system
 install -m 0755 leyna_vX.Y.Z_linux_amd64 /usr/local/bin/leyna     # verify SHA256SUMS first
 install -d -o root -g root -m 0755 /etc/leyna
 install -o root -g root -m 0600 daemon.yaml /etc/leyna/daemon.yaml     # deploy/examples/daemon.yaml
+# Only for automatic restarts
 install -o root -g root -m 0600 coolify.token /etc/leyna/coolify.token
 install -m 0644 deploy/systemd/leyna-daemon.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now leyna-daemon
@@ -39,14 +45,14 @@ leyna status
   disk.
 - Google credentials: see [gcp-iam.md](gcp-iam.md#identities). The host identity needs only
   `leynaReader` on the production secrets it serves.
-- **Coolify API token:** create one in Coolify (*Keys & Tokens → API tokens*) with the least
+- **Coolify API token (automatic restarts only):** create one in Coolify (*Keys & Tokens → API tokens*) with the least
   permission that can restart the application. Store it as `<id>|<token>` in
   `/etc/leyna/coolify.token`. The daemon sends `Authorization: Bearer <id>|<token>`, follows no
   redirects, requires HTTPS (unless `allowInsecureHttp` is set for a local test) and never logs it.
 
 ## 2. Bindings
 
-Each application gets one binding in `/etc/leyna/daemon.yaml`:
+Example with automatic restarts enabled. Each application gets one binding in `/etc/leyna/daemon.yaml`:
 
 ```yaml
 bindings:
@@ -158,13 +164,13 @@ The daemon restarts only the application UUID it is configured with, never previ
   fetch before Coolify starts containers.
 - If Secret Manager is unreachable at boot, the directory exists but is empty. The containers exit
   78 and their restart policy (`unless-stopped`) retries with backoff. Once the daemon can fetch, it
-  writes the file. If the application is still unhealthy, it asks Coolify for one restart. The
+  writes the file. In automatic mode, if the application is still unhealthy, it asks Coolify for one restart. The
   integration test runs exactly this scenario (reboot during an outage).
 - During a provider outage at run time, the daemon reports `stale`. It keeps the current file and
   the running application, and backs off up to 10 minutes between polls.
 - A published bundle that fails validation (missing required names, reserved names, too large) is
   **held**. Nothing is written or restarted.
-- A rollout whose deployment fails or whose health check fails is rolled back. The daemon restores
+- In automatic mode, a rollout whose deployment fails or whose health check fails is rolled back. The daemon restores
   the previous file, restarts once more, and holds that revision. It does not retry it until a new
   revision is published or someone runs `leyna retry --binding simple-post`. Cloud state is never
   rolled back automatically: the operator decides with `leyna restore`.

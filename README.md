@@ -6,7 +6,7 @@ Leyna stores each environment's configuration as **one versioned JSON bundle** i
 
 - **Developer laptops & VPSes (`leyna run`)** — fetch on launch, validate, inject into the child process directly (no shell, no plaintext `.env` on disk), strip inherited cloud credentials.
 - **Local web UI (`leyna ui`)** — loopback-only, embedded, zero third-party assets, masked by default with per-field reveal, diff, history, restore and ETag conflict protection.
-- **Production Linux hosts (`leyna daemon` + `leyna exec-file`)** — polls metadata every 60 s, writes `bundle.json` atomically to tmpfs with per-app Unix group isolation, restarts only the affected Coolify application, verifies `/health`, and rolls back on failure.
+- **Production Linux hosts (`leyna daemon` + `leyna exec-file`)** — polls metadata every 60 s, writes `bundle.json` atomically to tmpfs with per-app Unix group isolation, and leaves processes running. Opt in per binding for Coolify restarts, health checks and rollback.
 - **Coding agents (`leyna mcp`)** — stdio MCP server exposing names, required-key checks and environment diffs only; operator allowlisted, production denied by default.
 - **Offline recovery (`leyna backup`)** — streams directly into `age`-encrypted archives without staging plaintext on disk, recoverable even if the original cloud project is gone.
 
@@ -22,7 +22,7 @@ leyna.yaml (committed in repo)       operator config (local, mode 0600, trusted)
                                                 ▲
   Linux host: leyna daemon  ─── polls metadata ─┘
      │ writes /run/leyna/simple-post/bundle.json (tmpfs, 0640, per-app GID)
-     │ restarts Coolify app, waits for deployment & /health, rolls back on failure
+     │ file-only by default. Restart the app to load the new environment.
      ▼
   distroless container: leyna exec-file /run/secrets/bundle.json -- node server.js
 ```

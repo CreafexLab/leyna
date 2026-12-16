@@ -137,6 +137,16 @@ func TestDaemonConfig(t *testing.T) {
 	if _, err := LoadDaemon(writeDaemon(t, daemonGood), true); err != nil {
 		t.Fatalf("normative example rejected: %v", err)
 	}
+	noRestart, _, _ := strings.Cut(daemonGood, "    restart:")
+	for _, suffix := range []string{"", "    restart: {}\n", "    restart: {type: file-only}\n"} {
+		cfg, err := LoadDaemon(writeDaemon(t, noRestart+suffix), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Bindings[0].Restart.Type; got != "file-only" {
+			t.Fatalf("restart mode = %q, want file-only", got)
+		}
+	}
 	second := `
   - id: other
     provider: gcp
@@ -147,6 +157,8 @@ func TestDaemonConfig(t *testing.T) {
     restart: {type: file-only}
 `
 	bad := map[string]string{
+		"no opt-in":   strings.Replace(daemonGood, "      type: coolify-application\n", "", 1),
+		"typo":        noRestart + "    restart: {type: typo}\n",
 		"overlap":     daemonGood + strings.NewReplacer("DIR", "/run/leyna/simple-post", "GID", "21002").Replace(second),
 		"shared gid":  daemonGood + strings.NewReplacer("DIR", "/run/leyna/other", "GID", "21001").Replace(second),
 		"nested dir":  daemonGood + strings.NewReplacer("DIR", "/run/leyna/simple-post/x", "GID", "21002").Replace(second),

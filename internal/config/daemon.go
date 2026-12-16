@@ -187,6 +187,9 @@ func (d *Daemon) normalize() error {
 }
 
 func (r *Restart) validate(id string) error {
+	if r.Type == "" {
+		r.Type = "file-only"
+	}
 	if r.DeployTimeout.Duration == 0 {
 		r.DeployTimeout.Duration = DefaultDeployTimeout
 	}
