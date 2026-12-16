@@ -6,3 +6,4 @@
 !.env.example
 coverage.out
 /test/report/*.log
+.DS_Store

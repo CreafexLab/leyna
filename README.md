@@ -2,192 +2,133 @@
 
 **Versioned application secrets in one static Go binary — no `.env` files on laptops, no secrets in Git or Coolify, no image rebuilds when rotating credentials.**
 
-Leyna stores each environment's configuration as **one versioned JSON bundle** in your cloud secret store and delivers the published revision everywhere you work:
+[![CI](https://github.com/CreafexLab/leyna/actions/workflows/ci.yml/badge.svg)](https://github.com/CreafexLab/leyna/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/CreafexLab/leyna)](https://github.com/CreafexLab/leyna/releases)
+[![npm](https://img.shields.io/npm/v/%40creafexlab%2Fleyna)](https://www.npmjs.com/package/@creafexlab/leyna)
+[![License](https://img.shields.io/github/license/CreafexLab/leyna)](LICENSE)
 
-- **Developer laptops & VPSes (`leyna run`)** — fetch on launch, validate, inject into the child process directly (no shell, no plaintext `.env` on disk), strip inherited cloud credentials.
-- **Local web UI (`leyna ui`)** — loopback-only, embedded, zero third-party assets, masked by default with per-field reveal, diff, history, restore and ETag conflict protection.
-- **Production Linux hosts (`leyna daemon` + `leyna exec-file`)** — polls metadata every 60 s, writes `bundle.json` atomically to tmpfs with per-app Unix group isolation, and leaves processes running. Opt in per binding for Coolify restarts, health checks and rollback.
-- **Coding agents (`leyna mcp`)** — stdio MCP server exposing names, required-key checks and environment diffs only; operator allowlisted, production denied by default.
-- **Offline recovery (`leyna backup`)** — streams directly into `age`-encrypted archives without staging plaintext on disk, recoverable even if the original cloud project is gone.
+Leyna keeps each environment's configuration as **one versioned JSON bundle** in Google Secret Manager (behind a portable provider interface) and delivers the published `current` revision to developer laptops, coding agents, a local web UI, Linux production hosts, and distroless containers.
 
-Google Secret Manager is the first storage provider (with a portable, contract-tested provider interface for future clouds). Each publication adds an immutable secret version and moves the reserved `current` alias with an ETag compare-and-swap — two editors can never silently overwrite each other, and readers never substitute `latest`.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/architecture-light.svg">
+    <img alt="Leyna architecture diagram" src="docs/architecture-light.svg" width="960">
+  </picture>
+</p>
 
-```text
-leyna.yaml (committed in repo)       operator config (local, mode 0600, trusted)
-     │  untrusted mapping                  │  resource trust, prod lock, profiles
-     ▼                                     ▼
-  leyna CLI / UI / MCP  ─────────►  Google Secret Manager
-                                      secret: simple-post-prod
-                                      versions 1..N, alias current → 7
-                                                ▲
-  Linux host: leyna daemon  ─── polls metadata ─┘
-     │ writes /run/leyna/simple-post/bundle.json (tmpfs, 0640, per-app GID)
-     │ file-only by default. Restart the app to load the new environment.
-     ▼
-  distroless container: leyna exec-file /run/secrets/bundle.json -- node server.js
-```
+## Getting Started
 
-## Install
-
-### npm (macOS, Linux & Windows — arm64 & x64)
+### 1. Install
 
 ```sh
 npm install -g @creafexlab/leyna
-# or run without installing globally:
-npx @creafexlab/leyna --version
 ```
 
-The `@creafexlab/leyna` npm package installs the `leyna` command and distributes prebuilt native Go binaries via `optionalDependencies` (`leyna-darwin-arm64`, `leyna-darwin-x64`, `leyna-linux-arm64`, `leyna-linux-x64`, `@creafexlab/leyna-win32-arm64`, `@creafexlab/leyna-win32-x64`). There are **no `postinstall` scripts** and zero runtime npm dependencies — it works cleanly even with `npm install --ignore-scripts`. *(The production host daemon is Linux-only; all workstation CLI, web UI, MCP and backup commands run natively on macOS, Linux and Windows.)*
+Installs the `leyna` command with prebuilt native binaries for **macOS, Linux, and Windows** (`arm64` & `x64`) — zero `postinstall` scripts and zero runtime dependencies (`--ignore-scripts` safe).
 
-### Prebuilt binary (GitHub Releases)
+- **No Node (VPS / containers / CI):** download the static binary and `SHA256SUMS` from [GitHub Releases](https://github.com/CreafexLab/leyna/releases).
+- **From source (Go 1.27+):** `git clone https://github.com/CreafexLab/leyna.git && cd leyna && make build`.
 
-Download the binary for your OS/architecture and `SHA256SUMS` from the [Releases](https://github.com/CreafexLab/leyna/releases) page, verify the checksum, and install:
+---
 
-```sh
-shasum -a 256 -c SHA256SUMS --ignore-missing
-install -m 0755 leyna_<version>_darwin_arm64 /usr/local/bin/leyna
-```
+### 2. Start with an AI coding agent *(recommended)*
 
-### Build from source (Go 1.27+)
+Most setup and day-to-day onboarding can be handed straight to your coding agent (Claude Code, Codex, Cursor, etc.). Paste this prompt in your app repository:
 
-```sh
-git clone https://github.com/CreafexLab/leyna.git
-cd leyna
-make build            # builds ./bin/leyna
-make release          # reproducible static builds for macOS & Linux (arm64/amd64) + dist/SHA256SUMS
-```
+> Set up Leyna (`@creafexlab/leyna`) for this repo using https://github.com/CreafexLab/leyna/blob/main/docs/gcp-iam.md (and `docs/coolify.md` for production).
+> 1. Install `leyna` if missing and check `gcloud` / ADC auth.
+> 2. Create the empty dev and prod secrets in my GCP secret project(s) (`<DEV_PROJECT>`, `<PROD_PROJECT>`), or show me the exact `gcloud` commands to run.
+> 3. Run `leyna init --app <APP> --env dev=<DEV_PROJECT> --env prod=<PROD_PROJECT>`, add required variable names to `leyna.yaml`, and stop so I can trust the mapping interactively.
+> 4. Wire `leyna run -- ...` into our local dev command and verify with `leyna doctor` and `leyna check`.
+> Never print, log, or commit secret values; leave any production confirmation or IAM grant steps for me.
 
-## Quick start
+**What your agent handles vs. what stays human-only (enforced by Leyna):**
+- **Agent can do:** install `leyna`, scaffold `leyna.yaml`, declare `required:` keys, import/update dev variables (`--yes`), run dev commands (`leyna run -- pnpm dev`), wire `exec-file` into your Dockerfile, and inspect names/diffs safely via `leyna mcp` (names & metadata only, prod denied by default).
+- **Human does once on a terminal:** `gcloud auth login` & `gcloud auth application-default login`, confirming trust on `leyna init`, and any production read/write (always requires a TTY + typed `project/env` confirmation + a temporary cloud grant).
 
-### Try locally without a cloud account
+---
 
-```sh
-./scripts/demo.sh
-```
+### 3. Or start manually
 
-Runs an end-to-end demo using the file-backed fake provider and fake values: `import`, `list`, `check`, `run`, `set`, `history`, `restore`, `diff`, the production lock, `doctor`, and an `age`-encrypted backup.
-
-### Use with Google Secret Manager
-
-1. **Provision** your GCP secret project(s), custom roles (`leynaReader`, `leynaWriter`) and empty secrets once (Leyna never creates cloud resources or changes IAM):
-   follow the step-by-step guide in [docs/gcp-iam.md](docs/gcp-iam.md).
-
-2. **Initialize and trust** your repository:
-
+1. **Provision GCP once** (projects, `leynaReader`/`leynaWriter` roles, empty secrets) — follow [docs/gcp-iam.md](docs/gcp-iam.md).
+2. **Initialize & trust your repo:**
    ```sh
-   leyna init
+   leyna init                     # interactive wizard (supports custom envs like staging, local)
+   ```
+   Commit the generated `leyna.yaml` — it holds identifiers and `required:` names only, never secrets.
+3. **Import or edit dev values:**
+   ```sh
+   leyna import --file .env       # preview names and publish revision 1
+   leyna ui                       # or edit in the local web UI
+   ```
+4. **Run your app without a `.env` file:**
+   ```sh
+   leyna run -- pnpm dev          # dev by default
+   leyna run --env prod -- ./cmd  # prod requires typed confirmation
    ```
 
-   The interactive wizard asks for your app name, environment list (default `dev,prod` — supports any custom names like `local`, `staging`, `qa`), GCP project IDs and secret IDs, writes `leyna.yaml`, asks you to trust the exact cloud resources on this machine, and verifies reachability.
+*Want to try Leyna locally without a cloud account?* Clone the repo and run `./scripts/demo.sh`.
 
-   Or pass symmetric flags directly:
+## What's Inside
 
-   ```sh
-   # Recommended two-project layout (separate dev and prod GCP projects):
-   leyna init --app simple-post \
-     --env dev=acme-secrets-dev \
-     --env prod=acme-secrets
+- **CLI (`leyna run`, `set`, `diff`, `restore`)** — fetches at launch, validates required keys, strips inherited cloud creds, and `exec`s directly without a shell.
+- **Local Web UI (`leyna ui`)** — embedded loopback editor (`127.0.0.1`), masked by default with per-field reveal, diff, history, restore, and ETag conflict protection.
+- **Linux Host Daemon (`leyna daemon` + `exec-file`)** — polls metadata every 60 s and atomically writes `bundle.json` to tmpfs with per-app Unix group isolation; file-only by default with opt-in Coolify restarts & rollback.
+- **MCP Server (`leyna mcp`)** — stdio server for coding agents returning names, required-key status, and diffs only; operator allowlisted, production denied by default.
+- **Encrypted Backups (`leyna backup`)** — streams directly into `age` archives with offline inspection and cloud-independent restore.
 
-   # Single shared GCP project with custom environments:
-   leyna init --app simple-post --gcp-project acme-secrets \
-     --env dev --env staging --env prod
-   ```
+## Everyday Commands
 
-   Commit `leyna.yaml` to your repository — it contains only identifiers and required variable names, never secret values.
-
-3. **Load and edit values:**
-
-   ```sh
-   leyna import --file .env                 # preview names, merge (or --replace)
-   leyna set STRIPE_SECRET_KEY              # hidden prompt (or --stdin for automation)
-   leyna ui                                 # open the local web editor
-   ```
-
-4. **Run your app:**
-
-   ```sh
-   leyna run -- pnpm dev                    # dev by default; child gets secrets, nothing else does
-   leyna run --env prod -- ./migrate        # production: requires terminal + typed confirmation
-   ```
-
-## Commands
-
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `leyna init` | Interactively (or via flags) create `leyna.yaml`, trust mappings locally, and verify reachability. Never provisions cloud resources. |
-| `leyna doctor` | Diagnose operator config, `leyna.yaml`, trust, ADC/gcloud identity, `secrets.get`, `current` alias, `versions.access`, required names and size. |
-| `leyna run -- CMD` | Fetch the published bundle, validate it, strip inherited cloud credential env vars, and `exec` `CMD` directly without a shell. |
-| `leyna list`, `leyna check` | Show variable names, required flags and validation state — never values. |
-| `leyna set`, `leyna unset`, `leyna import` | Stage a change from the current snapshot, preview affected names, confirm and publish conditionally via ETag. |
-| `leyna ui`, `leyna edit` | Launch the local loopback web UI with a single-use URL token. |
-| `leyna diff A B` | Compare two environments in memory and report `same`, `different`, `only in A/B` or `inaccessible`. |
-| `leyna history`, `leyna restore --version V` | Inspect provider version metadata; republish an older version's contents as a **new** revision. |
-| `leyna adopt --version V` | Validate a secret version created outside Leyna (e.g. GCP Console) and move `current` to it. |
-| `leyna backup create/inspect/restore/batch` | `age`-encrypted export, offline inspection and full-validation restore ([docs/backup.md](docs/backup.md)). |
-| `leyna mcp` | Stdio MCP server for coding agents: names and metadata only, operator allowlist, prod denied by default. |
-| `leyna daemon`, `leyna status`, `leyna retry` | Linux host daemon, status inspection and failure-hold clearing over a restricted Unix socket ([docs/coolify.md](docs/coolify.md)). |
-| `leyna exec-file BUNDLE -- CMD` | Restricted container entrypoint for distroless images: load local JSON file, validate, `exec`. No network, no shell; exits `78` on missing/invalid bundle. |
+| `leyna init` | Create or trust `leyna.yaml` and verify reachability (never provisions cloud resources). |
+| `leyna doctor` | Check config, trust, identity, `secrets.get`, `current` alias, `versions.access`, and required keys. |
+| `leyna run -- CMD` | Fetch published bundle and execute `CMD` directly (no shell). |
+| `leyna list` / `check` | List variable names and validate required keys (never prints values). |
+| `leyna set` / `unset` / `import` | Preview affected names and conditionally publish a new revision. |
+| `leyna ui` / `edit` | Open the local web editor with a single-use session token. |
+| `leyna diff A B` | Compare two environments in memory (`same`, `different`, `only in A/B`, `inaccessible`). |
+| `leyna history` / `restore` / `adopt` | View revision history, republish an older version as a new one, or adopt an external version. |
+| `leyna backup create/inspect/restore` | Create, inspect offline, or restore `age`-encrypted archives. |
+| `leyna mcp` | Run the read-only, names-only stdio MCP server. |
+| `leyna daemon` / `status` / `retry` | Run or inspect the Linux production host daemon. |
+| `leyna exec-file BUNDLE -- CMD` | Shell-free, network-free container launcher (exits `78` if bundle missing/invalid). |
 
-Global flags: `--config PATH`, `--non-interactive` (never prompt; fail closed), and `--json` on reporting commands.
+Global flags: `--config PATH`, `--non-interactive`, and `--json` on reporting commands.
 
-## Bundle rules & security model
+## Security at a Glance
 
-- **Flat JSON UTF-8 string map:** keys match `[A-Za-z_][A-Za-z0-9_]*`. Values preserve Unicode, empty strings, quotes, `$`, `=` and newlines verbatim (never interpolated). Duplicate keys, non-strings, NUL bytes and payloads over the provider's limit (64 KiB on Secret Manager) are rejected.
-- **Reserved names blocked:** process-control variables (`PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `PYTHONPATH`, `BASH_ENV`, …) can never be stored or injected. Credential-routing variables (`GOOGLE_APPLICATION_CREDENTIALS`, `AWS_PROFILE`, `CLOUDSDK_*`, …) are refused unless explicitly allowlisted in trusted local/daemon config.
-- **Repository config is untrusted:** `leyna.yaml` can declare identifiers and `required:` names — never credentials, endpoints, commands, hooks or a default prod override. First use and any mapping change require explicit trust stored outside the repo (`0600`).
-- **Production protection:** `prod`, `production`, any environment classified as production in your local trust store, and any secret resource marked production anywhere in your trust store always require an interactive terminal and typed `project/env` confirmation. Renaming an environment in `leyna.yaml` can never remove production handling. Unattended CLI calls fail closed (`prod_locked`).
-- **No secret leakage:** secret values never appear in CLI plans, logs, `doctor`, `status`, MCP responses, error messages or initial UI state; provider error bodies are never passed through raw.
+- **Untrusted repo config:** `leyna.yaml` can never set credentials, endpoints, hooks, or bypass prod locks; mappings must be trusted locally (`0600`) before first use or after any change.
+- **Safe concurrent edits:** every publish creates an immutable version and moves the `current` alias via ETag compare-and-swap — never `latest`, no silent overwrites.
+- **Production fail-closed:** `prod`/`production` and any resource classified as production require an interactive terminal and typed `project/env` confirmation; unattended CLI calls fail with `prod_locked`.
+- **Zero secret leakage:** values never appear in logs, errors, `doctor`, `status`, MCP, or initial UI payloads; process-control vars (`PATH`, `LD_*`, `NODE_OPTIONS`, …) are blocked.
 
-See [docs/security.md](docs/security.md) for the full threat model.
-
-## Exit codes
-
-| Code | Category |
-| --- | --- |
-| `0` | Success (for `run` / `exec-file`: the child process's own exit code) |
-| `2` | `usage` |
-| `3` | `config`, `trust` |
-| `4` | `unauthenticated`, `permission_denied`, `prod_locked` |
-| `5` | `conflict`, `ambiguous_write` |
-| `6` | `validation`, `limit` |
-| `7` | `unavailable` |
-| `8` | `not_found`, `not_published` |
-| `9` | `unsupported` |
-| `78` | `exec-file`: bundle missing or invalid (container fails closed) |
-| `130` | `cancelled` |
+Full threat model: [docs/security.md](docs/security.md).
 
 ## Documentation
 
-- [docs/gcp-iam.md](docs/gcp-iam.md) — step-by-step Google Secret Manager setup, two-project layout, custom IAM roles, temporary prod grants, CMEK and cleanup
-- [docs/coolify.md](docs/coolify.md) — Linux host daemon, tmpfs mounts, per-app GIDs, Coolify restarts and distroless containers
-- [docs/runbook.md](docs/runbook.md) — day-to-day operations, credential rotation, troubleshooting and recovery
-- [docs/backup.md](docs/backup.md) — scheduled `age`-encrypted backups, off-host copies and restore drills
-- [docs/codex-cloud.md](docs/codex-cloud.md) — Codex Cloud OIDC workload identity federation setup
-- [docs/security.md](docs/security.md) — threat model, trust boundaries and guarantees
-- [docs/test-report.md](docs/test-report.md) — automated, live-verified and unverified checks
-- [deploy/](deploy/) — systemd units, example configs and distroless Dockerfile
-- [AGENT.md](AGENT.md) — architecture map, invariants and release guide for contributors and coding agents
+| Guide | Covers |
+| --- | --- |
+| [docs/gcp-iam.md](docs/gcp-iam.md) | Step-by-step GCP setup, two-project layout, `leynaReader`/`leynaWriter` roles, temporary prod grants, CMEK |
+| [docs/coolify.md](docs/coolify.md) | Linux host daemon, tmpfs mounts, per-app GIDs, distroless `exec-file`, opt-in Coolify restarts |
+| [docs/runbook.md](docs/runbook.md) | Rotating credentials, conflict handling, daemon troubleshooting and exit codes |
+| [docs/backup.md](docs/backup.md) | Scheduled `age` backups, off-host retention, and restore drills |
+| [docs/codex-cloud.md](docs/codex-cloud.md) | Codex Cloud OIDC workload identity federation |
+| [docs/security.md](docs/security.md) | Threat model, trust boundaries, and browser UI hardening |
+| [docs/test-report.md](docs/test-report.md) | Automated, live-verified, and unverified checks |
+| [AGENT.md](AGENT.md) | Repo map, invariants, and release checklist for contributors & coding agents |
 
-## Development & releasing
-
-```sh
-make test                            # go vet, gofmt check, unit & provider contract tests
-make e2e                             # real binary e2e suite (including PTY prod & init wizard flows)
-make integration                     # Docker: distroless app, tmpfs mount, real daemon, mock Coolify
-VERSION=v0.1.0 make release          # reproducible static binaries + dist/SHA256SUMS
-VERSION=v0.1.0 make npm-dry-run      # stage npm packages, smoke-test Node wrapper, dry-run publish
-```
-
-The opt-in live GCP test (`scripts/live-gcp-test.sh`) must be run against a **disposable** GCP project only.
-
-Releases are published automatically to GitHub Releases and npm (via **npm Trusted Publishing / OIDC** with provenance — no static `NPM_TOKEN` secret) when pushing a version tag such as `v0.1.0`:
+## Development
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+make test                         # go vet, gofmt, unit & provider contract tests
+make e2e                          # real binary e2e suite
+make integration                  # Docker: distroless app, tmpfs, daemon, mock Coolify
+VERSION=vX.Y.Z make npm-dry-run   # build all 6 targets + stage & smoke-test npm packages
 ```
 
-See [AGENT.md](AGENT.md#releasing-github-releases--npm) for the one-time `npm trust github` setup.
+Pushing a `v*` tag triggers GitHub Actions to publish the GitHub Release and npm packages via **npm Trusted Publishing (OIDC)** with provenance.
 
 ## License
 
