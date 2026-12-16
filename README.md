@@ -1,6 +1,6 @@
 # Leyna
 
-**Versioned application secrets in one static Go binary — no `.env` files on laptops, no secrets in Git or Coolify, no image rebuilds when rotating credentials.**
+**Versioned application secrets in one static Go binary. No `.env` files on laptops, no secrets in Git or Coolify, and no image rebuilds when rotating credentials.**
 
 [![CI](https://github.com/CreafexLab/leyna/actions/workflows/ci.yml/badge.svg)](https://github.com/CreafexLab/leyna/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/CreafexLab/leyna)](https://github.com/CreafexLab/leyna/releases)
@@ -25,7 +25,7 @@ Leyna keeps each environment's configuration as **one versioned JSON bundle** in
 npm install -g @creafexlab/leyna
 ```
 
-Installs the `leyna` command with prebuilt native binaries for **macOS, Linux, and Windows** (`arm64` & `x64`) — zero `postinstall` scripts and zero runtime dependencies (`--ignore-scripts` safe).
+Installs the `leyna` command with prebuilt native binaries for **macOS, Linux, and Windows** (`arm64` & `x64`), with zero `postinstall` scripts and zero runtime dependencies (`--ignore-scripts` safe).
 
 - **No Node (VPS / containers / CI):** download the static binary and `SHA256SUMS` from [GitHub Releases](https://github.com/CreafexLab/leyna/releases).
 - **From source (Go 1.27+):** `git clone https://github.com/CreafexLab/leyna.git && cd leyna && make build`.
@@ -51,12 +51,12 @@ Most setup and day-to-day onboarding can be handed straight to your coding agent
 
 ### 3. Or start manually
 
-1. **Provision GCP once** (projects, `leynaReader`/`leynaWriter` roles, empty secrets) — follow [docs/gcp-iam.md](docs/gcp-iam.md).
+1. **Provision GCP once** (projects, `leynaReader`/`leynaWriter` roles, empty secrets). Follow [docs/gcp-iam.md](docs/gcp-iam.md).
 2. **Initialize & trust your repo:**
    ```sh
    leyna init                     # interactive wizard (supports custom envs like staging, local)
    ```
-   Commit the generated `leyna.yaml` — it holds identifiers and `required:` names only, never secrets.
+   Commit the generated `leyna.yaml`. It holds identifiers and `required:` names only, never secrets.
 3. **Import or edit dev values:**
    ```sh
    leyna import --file .env       # preview names and publish revision 1
@@ -72,11 +72,11 @@ Most setup and day-to-day onboarding can be handed straight to your coding agent
 
 ## What's Inside
 
-- **CLI (`leyna run`, `set`, `diff`, `restore`)** — fetches at launch, validates required keys, strips inherited cloud creds, and `exec`s directly without a shell.
-- **Local Web UI (`leyna ui`)** — embedded loopback editor (`127.0.0.1`), masked by default with per-field reveal, diff, history, restore, and ETag conflict protection.
-- **Linux Host Daemon (`leyna daemon` + `exec-file`)** — polls metadata every 60 s and atomically writes `bundle.json` to tmpfs with per-app Unix group isolation; file-only by default with opt-in Coolify restarts & rollback.
-- **MCP Server (`leyna mcp`)** — stdio server for coding agents returning names, required-key status, and diffs only; operator allowlisted, production denied by default.
-- **Encrypted Backups (`leyna backup`)** — streams directly into `age` archives with offline inspection and cloud-independent restore.
+- **CLI (`leyna run`, `set`, `diff`, `restore`):** fetches at launch, validates required keys, strips inherited cloud creds, and `exec`s directly without a shell.
+- **Local Web UI (`leyna ui`):** embedded loopback editor (`127.0.0.1`), masked by default with per-field reveal, diff, history, restore, and ETag conflict protection.
+- **Linux Host Daemon (`leyna daemon` + `exec-file`):** polls metadata every 60 s and atomically writes `bundle.json` to tmpfs with per-app Unix group isolation; file-only by default with opt-in Coolify restarts & rollback.
+- **MCP Server (`leyna mcp`):** stdio server for coding agents returning names, required-key status, and diffs only; operator allowlisted, production denied by default.
+- **Encrypted Backups (`leyna backup`):** streams directly into `age` archives with offline inspection and cloud-independent restore.
 
 ## Everyday Commands
 
@@ -100,7 +100,7 @@ Global flags: `--config PATH`, `--non-interactive`, and `--json` on reporting co
 ## Security at a Glance
 
 - **Untrusted repo config:** `leyna.yaml` can never set credentials, endpoints, hooks, or bypass prod locks; mappings must be trusted locally (`0600`) before first use or after any change.
-- **Safe concurrent edits:** every publish creates an immutable version and moves the `current` alias via ETag compare-and-swap — never `latest`, no silent overwrites.
+- **Safe concurrent edits:** every publish creates an immutable version and moves the `current` alias via ETag compare-and-swap (never `latest`, no silent overwrites).
 - **Production fail-closed:** `prod`/`production` and any resource classified as production require an interactive terminal and typed `project/env` confirmation; unattended CLI calls fail with `prod_locked`.
 - **Zero secret leakage:** values never appear in logs, errors, `doctor`, `status`, MCP, or initial UI payloads; process-control vars (`PATH`, `LD_*`, `NODE_OPTIONS`, …) are blocked.
 
@@ -132,4 +132,4 @@ Pushing a `v*` tag triggers GitHub Actions to publish the GitHub Release and npm
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).
